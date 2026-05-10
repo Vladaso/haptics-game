@@ -1758,7 +1758,11 @@ MonoBehaviour:
   <ComponentIndex>k__BackingField: 0
   <PredictedSpawn>k__BackingField: {fileID: 0}
   <PredictedOwner>k__BackingField: {fileID: 0}
-  NetworkBehaviours: []
+  NetworkBehaviours:
+  - {fileID: 8941316046341877777}
+  - {fileID: 4179382232702956072}
+  - {fileID: 957533299386497594}
+  - {fileID: 653911698586557296}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -1769,7 +1773,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: 0
+  _initializedTimestamp: -8584232554451086328
   _localLevelOfDetailCalculationType: 0
   _useLevelOfDetail: 0
   _useRootLevelOfDetail: 1
@@ -1788,15 +1792,15 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 65535
+  <PrefabId>k__BackingField: 0
   <SpawnableCollectionId>k__BackingField: 0
-  <AssetPathHash>k__BackingField: 326215284275489113
+  <AssetPathHash>k__BackingField: 8719258026025803710
   SceneId: 0
   SerializedTransformProperties:
     Position: {x: 0, y: 0, z: 0}
-    Rotation: {x: 0, y: 0, z: 0, w: 0}
-    Scale: {x: 0, y: 0, z: 0}
-    IsValid: 0
+    Rotation: {x: 0, y: 0, z: 0, w: 1}
+    Scale: {x: 1, y: 1, z: 1}
+    IsValid: 1
 --- !u!114 &2345723414757272195
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1864,15 +1868,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cd34cbe8747cd45978346d6d605cd250, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerMovement
-  _componentIndexCache: 255
+  _componentIndexCache: 0
   _addedNetworkObject: {fileID: 7109175360156896565}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 7109175360156896565}
   cameraPivot: {fileID: 5822617570618731778}
   groundCheck: {fileID: 7599137160136764333}
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
   animator: {fileID: 0}
+  footsteps: {fileID: 0}
   networkAnimator: {fileID: 0}
   walkSpeed: 6
   sprintSpeed: 10
@@ -1899,9 +1904,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a2836e36774ca1c4bbbee976e17b649c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FishNet.Runtime::FishNet.Component.Transforming.NetworkTransform
-  _componentIndexCache: 255
+  _componentIndexCache: 1
   _addedNetworkObject: {fileID: 7109175360156896565}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 7109175360156896565}
   _componentConfiguration: 1
   _synchronizeParent: 0
   _packing:
@@ -1945,9 +1950,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4cbb9df2d5f79492baa3a998827f78ee, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerCamera
-  _componentIndexCache: 255
+  _componentIndexCache: 2
   _addedNetworkObject: {fileID: 7109175360156896565}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 7109175360156896565}
   _cameraPrefab: {fileID: 1138755971940301154, guid: ff65a4f92b19a42c2a724fcfbd9847aa, type: 3}
   _cameraHolder: {fileID: 5822617570618731778}
 --- !u!114 &653911698586557296
@@ -1962,9 +1967,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8cac635f24954048aad3a6ff9110beb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: FishNet.Runtime::FishNet.Component.Animating.NetworkAnimator
-  _componentIndexCache: 255
+  _componentIndexCache: 3
   _addedNetworkObject: {fileID: 7109175360156896565}
-  _networkObjectCache: {fileID: 0}
+  _networkObjectCache: {fileID: 7109175360156896565}
   IgnoredParameters: []
   _animator: {fileID: 7856518442410052921}
   _synchronizeWhenDisabled: 0
