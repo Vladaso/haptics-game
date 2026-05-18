@@ -1,0 +1,76 @@
+/* MainMenuUIStyle.uss
+   Overrides on top of InGameMenuStyle.uss:
+   - Background image instead of dark overlay
+   - Title above the panel
+   - Everything ~20% larger than the InGameMenu equivalents
+*/
+
+/* ── Root: background image ── */
+.menu-root {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("project://database/Assets/Resources/background.png?fileID=2800000&guid=457af4dfb25964c14ab7bb895c04af09&type=3#background");
+    -unity-background-scale-mode: scale-and-crop;
+    width: 100%;
+}
+
+/* ── Title above the panel ── */
+.main-title {
+    color: rgb(255, 255, 255);
+    font-size: 96px;
+    -unity-font-definition: url("project://database/Assets/TextMesh Pro/Fonts/GermaniaOne-Regular SDF.asset?fileID=11400000&guid=3d8398b806dd04e1e80bb9f797880029&type=2");
+    -unity-text-align: middle-center;
+    letter-spacing: 3px;
+    margin-bottom: 22px;
+    text-shadow: 2px 4px 10px rgba(0, 0, 0, 0.90);
+}
+
+/* ── Panel: wider, padding tighter on sides so buttons fill it ── */
+.menu-panel {
+    min-width: 528px;
+    max-width: 768px;
+    width: 60%;
+    padding: 40px 36px 36px;
+}
+
+/* ── Buttons: taller and bigger text ── */
+.menu-button {
+    height: 78px;
+    font-size: 28px;
+    
+}
+
+/* ── Button group: full width of panel, no max-width cap ── */
+.button-group {
+    width: 100%;
+    max-width: 100%;
+}
+
+/* ── Buttons: override base margin for slightly larger gap ── */
+.menu-button {
+    margin-bottom: 16px;
+}
+
+/* ── Corner brackets: 22→26px, offset 8→10px ── */
+.corner-tl { width: 26px; height: 26px; top: 10px; left: 10px; }
+.corner-tr { width: 26px; height: 26px; top: 10px; right: 10px; }
+.corner-bl { width: 26px; height: 26px; bottom: 10px; left: 10px; }
+.corner-br { width: 26px; height: 26px; bottom: 10px; right: 10px; }
+
+/* ── Ornament rows: margins scaled ── */
+.ornament-row {
+    margin-top: 19px;
+    margin-bottom: 26px;
+}
+.ornament-row--bottom {
+    margin-top: 26px;
+    margin-bottom: 14px;
+}
+
+/* ── Settings toggles: padding and font scaled ── */
+.settings-toggle {
+    padding: 12px 17px;
+    margin-bottom: 12px;
+}
+.settings-toggle > .unity-label {
+    font-size: 23px;
+}

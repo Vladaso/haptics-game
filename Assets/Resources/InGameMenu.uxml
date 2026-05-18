@@ -1,0 +1,60 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="project://database/Assets/Resources/InGameMenuStyle.uss?fileID=7433441132597879392&amp;guid=ee115927f6d5d4105aff5e5f32afdd3a&amp;type=3#InGameMenuStyle"/>
+    <ui:VisualElement class="menu-root">
+        <ui:VisualElement class="menu-panel" style="background-color: rgba(26, 18, 9, 0.97);">
+            <ui:VisualElement class="corner-tl"/>
+            <ui:VisualElement class="corner-tr"/>
+            <ui:VisualElement class="corner-bl"/>
+            <ui:VisualElement class="corner-br"/>
+            <ui:Label text="PAUSED" class="menu-title"/>
+            <ui:VisualElement class="ornament-row">
+                <ui:VisualElement class="ornament-line"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-diamond"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line"/>
+            </ui:VisualElement>
+            <!-- Main buttons (shown by default) -->
+            <ui:VisualElement name="ButtonGroup">
+                <ui:VisualElement class="button-group">
+                    <ui:Button name="ResumeButton" text="Back to Game" class="menu-button menu-button--primary"/>
+                    <ui:Button name="SettingsButton" text="Settings" class="menu-button"/>
+                    <ui:Button name="QuitButton" text="Quit" class="menu-button menu-button--danger"/>
+                </ui:VisualElement>
+                <ui:VisualElement class="ornament-row ornament-row--bottom">
+                    <ui:VisualElement class="ornament-line"/>
+                    <ui:VisualElement class="ornament-gem"/>
+                    <ui:VisualElement class="ornament-line-short"/>
+                    <ui:VisualElement class="ornament-diamond"/>
+                    <ui:VisualElement class="ornament-line-short"/>
+                    <ui:VisualElement class="ornament-gem"/>
+                    <ui:VisualElement class="ornament-line"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <!-- Settings panel (hidden by default) -->
+            <ui:VisualElement name="SettingsPanel" style="display: none; width: 100%;">
+                <ui:VisualElement name="MuteSoundRow" class="settings-row">
+                    <ui:Label text="Mute Sound" class="settings-label"/>
+                    <ui:VisualElement name="MuteSoundCheck" class="settings-checkbox"/>
+                </ui:VisualElement>
+                <ui:VisualElement name="ShowFpsRow" class="settings-row">
+                    <ui:Label text="Show FPS" class="settings-label"/>
+                    <ui:VisualElement name="ShowFpsCheck" class="settings-checkbox"/>
+                </ui:VisualElement>
+                <ui:VisualElement class="ornament-row ornament-row--bottom">
+                    <ui:VisualElement class="ornament-line"/>
+                    <ui:VisualElement class="ornament-gem"/>
+                    <ui:VisualElement class="ornament-line-short"/>
+                    <ui:VisualElement class="ornament-diamond"/>
+                    <ui:VisualElement class="ornament-line-short"/>
+                    <ui:VisualElement class="ornament-gem"/>
+                    <ui:VisualElement class="ornament-line"/>
+                </ui:VisualElement>
+                <ui:Button name="BackButton" text="Back" class="menu-button" style="margin-top: 6px;"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

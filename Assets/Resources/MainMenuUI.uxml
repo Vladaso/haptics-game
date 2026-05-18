@@ -1,0 +1,77 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="project://database/Assets/Resources/InGameMenuStyle.uss?fileID=7433441132597879392&amp;guid=ee115927f6d5d4105aff5e5f32afdd3a&amp;type=3#InGameMenuStyle"/>
+    <Style src="project://database/Assets/Resources/MainMenuUIStyle.uss?fileID=7433441132597879392&amp;guid=d67d76ed9cb734a969a821e757c501ad&amp;type=3#MainMenuUIStyle"/>
+    <ui:VisualElement class="menu-root" style="top: 0; bottom: 0; right: 1px; left: -1px;">
+
+        <!-- ── Main panel (title + buttons) ── -->
+        <ui:VisualElement name="MainPanel" style="display: flex; flex-direction: column; align-items: center;">
+            <ui:Label text="Stylized Haptics Game" class="main-title" style="text-overflow: clip; -unity-text-outline-width: 0; text-shadow: 5px 4px 3px rgba(0, 0, 0, 0.9); letter-spacing: 4px; color: rgb(255, 255, 255); flex-grow: 0;"/>
+            <ui:VisualElement class="menu-panel" style="border-top-left-radius: 50px; border-top-right-radius: 50px; border-bottom-right-radius: 50px; border-bottom-left-radius: 50px; background-color: rgba(16, 10, 4, 0.68); padding-bottom: 10px; padding-top: 10px; width: 529px;">
+                <ui:VisualElement name="ButtonGroup" style="width: 350px;">
+                    <ui:VisualElement class="ornament-row" style="height: 0;">
+                        <ui:VisualElement class="ornament-line"/>
+                        <ui:VisualElement class="ornament-gem"/>
+                        <ui:VisualElement class="ornament-line-short"/>
+                        <ui:VisualElement class="ornament-diamond"/>
+                        <ui:VisualElement class="ornament-line-short"/>
+                        <ui:VisualElement class="ornament-gem"/>
+                        <ui:VisualElement class="ornament-line"/>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="button-group">
+                        <ui:Button name="StartButton" text="Start Game" triple-click-selects-line="false" class="menu-button menu-button--primary" style=""/>
+                        <ui:Button name="SettingsButton" text="Settings" class="menu-button" style=""/>
+                        <ui:Button name="QuitButton" text="Quit" class="menu-button menu-button--danger" style=""/>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="ornament-row ornament-row--bottom" style="height: 0; align-items: center;">
+                        <ui:VisualElement class="ornament-line"/>
+                        <ui:VisualElement class="ornament-gem"/>
+                        <ui:VisualElement class="ornament-line-short"/>
+                        <ui:VisualElement class="ornament-diamond"/>
+                        <ui:VisualElement class="ornament-line-short"/>
+                        <ui:VisualElement class="ornament-gem"/>
+                        <ui:VisualElement class="ornament-line"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- ── Settings panel ── -->
+        <ui:VisualElement name="SettingsPanel" class="menu-panel" style="display: none; background-color: rgba(26, 18, 9, 0.97);">
+            <ui:VisualElement class="corner-tl"/>
+            <ui:VisualElement class="corner-tr"/>
+            <ui:VisualElement class="corner-bl"/>
+            <ui:VisualElement class="corner-br"/>
+            <ui:Label text="SETTINGS" class="menu-title"/>
+            <ui:VisualElement class="ornament-row">
+                <ui:VisualElement class="ornament-line"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-diamond"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line"/>
+            </ui:VisualElement>
+            <ui:VisualElement class="button-group">
+                <ui:VisualElement name="MuteSoundRow" class="settings-row">
+                    <ui:Label text="Mute Sound" class="settings-label"/>
+                    <ui:VisualElement name="MuteSoundCheck" class="settings-checkbox"/>
+                </ui:VisualElement>
+                <ui:VisualElement name="ShowFpsRow" class="settings-row">
+                    <ui:Label text="Show FPS" class="settings-label"/>
+                    <ui:VisualElement name="ShowFpsCheck" class="settings-checkbox"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="ornament-row ornament-row--bottom">
+                <ui:VisualElement class="ornament-line"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-diamond"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line"/>
+            </ui:VisualElement>
+            <ui:Button name="BackButton" text="Back" class="menu-button" style="margin-top: 6px;"/>
+        </ui:VisualElement>
+
+    </ui:VisualElement>
+</ui:UXML>

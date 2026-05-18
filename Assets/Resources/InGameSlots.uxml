@@ -1,0 +1,10 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Style src="InGameSlotsStyle.uss" />
+    <ui:VisualElement class="slots-root">
+        <ui:VisualElement class="slots-bar">
+            <ui:VisualElement name="Slot0" class="slot slot--active" />
+            <ui:VisualElement name="Slot1" class="slot" />
+            <ui:VisualElement name="Slot2" class="slot" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

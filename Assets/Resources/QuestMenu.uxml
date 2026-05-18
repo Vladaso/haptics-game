@@ -1,0 +1,38 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+<ui:VisualElement class="quest-root">
+        <ui:VisualElement class="quest-panel">
+            <ui:VisualElement class="corner-tl"/>
+            <ui:VisualElement class="corner-tr"/>
+            <ui:VisualElement class="corner-bl"/>
+            <ui:VisualElement class="corner-br"/>
+            <ui:Label text="QUESTS" class="quest-title"/>
+            <ui:VisualElement class="ornament-row">
+                <ui:VisualElement class="ornament-line"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-diamond"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line"/>
+            </ui:VisualElement>
+            <ui:VisualElement class="quest-body">
+                <ui:VisualElement name="QuestList" class="quest-list"/>
+                <ui:VisualElement class="quest-divider"/>
+                <ui:VisualElement name="QuestDetail" class="quest-detail">
+                    <ui:Label name="QuestDetailBadge" text="QUEST" class="quest-detail-badge"/>
+                    <ui:Label name="QuestDetailTitle" text="Select a Quest" class="quest-detail-title"/>
+                    <ui:Label name="QuestDetailDesc" text="Choose a quest from the list to view its details." class="quest-detail-desc"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="ornament-row ornament-row--bottom">
+                <ui:VisualElement class="ornament-line"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-diamond"/>
+                <ui:VisualElement class="ornament-line-short"/>
+                <ui:VisualElement class="ornament-gem"/>
+                <ui:VisualElement class="ornament-line"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
