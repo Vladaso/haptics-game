@@ -1683,6 +1683,10 @@ GameObject:
   - component: {fileID: 4179382232702956072}
   - component: {fileID: 957533299386497594}
   - component: {fileID: 653911698586557296}
+  - component: {fileID: 7613819363034338325}
+  - component: {fileID: 758980685487678513}
+  - component: {fileID: 2427184680481961991}
+  - component: {fileID: 2712154724234623859}
   m_Layer: 0
   m_Name: PlayerRemy
   m_TagString: Untagged
@@ -1977,6 +1981,101 @@ MonoBehaviour:
   _interpolation: 2
   _clientAuthoritative: 1
   _sendToOwner: 0
+--- !u!114 &7613819363034338325
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4872141625238074504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6774d44d16212f54cab5c1b32849b570, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerHealth
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7109175360156896565}
+  _networkObjectCache: {fileID: 0}
+  maxHp: 100
+  strikeGain: 0.25
+  strikeFreqHz: 55
+  strikeDurationSec: 0.25
+  debugSelfDamageKey: 107
+  debugDamageAmount: 15
+--- !u!114 &758980685487678513
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4872141625238074504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f30b048fe6623a14ca2ae179e2899e14, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HealthHeartbeatDriver
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7109175360156896565}
+  _networkObjectCache: {fileID: 0}
+  hpThreshold: 40
+  restingBpm: 60
+  maxBpm: 140
+--- !u!114 &2427184680481961991
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4872141625238074504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 00520d436b9286f4699c730e183b5d72, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::StareSense
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7109175360156896565}
+  _networkObjectCache: {fileID: 0}
+  stareConeDeg: 25
+  maxStareRange: 20
+  scanIntervalSec: 0.05
+  maxGain: 0.1
+  chestFreqHz: 32
+  backFreqHz: 32
+  smoothingTau: 0.15
+  enterHysteresis: 0.02
+  exitHysteresis: 0.005
+  regionBlendBand: 0.15
+  useLineOfSight: 0
+  losMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  eyeHeight: 1.6
+--- !u!114 &2712154724234623859
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4872141625238074504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60ca6bd75a01c4c45af34563f734ba57, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DaredevilPing
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7109175360156896565}
+  _networkObjectCache: {fileID: 0}
+  pingKey: 113
+  cooldownSec: 3
+  maxRange: 30
+  chestGain: 0.1
+  chestFreqHz: 60
+  chestDurationSec: 0.06
+  footGain: 0.12
+  footFreqHz: 40
+  footDurationSec: 0.1
+  minDelay: 0.06
+  maxDelay: 0.26
 --- !u!1 &5002669789865204772
 GameObject:
   m_ObjectHideFlags: 0

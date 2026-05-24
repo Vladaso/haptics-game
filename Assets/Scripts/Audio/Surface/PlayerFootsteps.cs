@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class PlayerFootsteps : MonoBehaviour
 {
+    public event System.Action<Vector3> Stepped;
+
     [Header("References")]
     [SerializeField] private AudioSource audioSource;
     [SerializeField] private Animator animator;
@@ -43,6 +45,8 @@ public class PlayerFootsteps : MonoBehaviour
 
         audioSource.pitch = Random.Range(0.95f, 1.05f);
         audioSource.PlayOneShot(clip, volume);
+
+        Stepped?.Invoke(transform.position);
     }
 
     public void PlayJump()
