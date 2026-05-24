@@ -25,7 +25,7 @@ public class PlayerInteractor : NetworkBehaviour
                       $"InteractionPrompt.Instance: {(InteractionPrompt.Instance != null ? "OK" : "NULL")}");
         }
 
-        bool blocked = InGameMenuController.IsMenuOpen || QuestMenuController.IsOpen || DialogController.IsOpen;
+        bool blocked = InGameMenuController.IsMenuOpen || QuestMenuController.IsOpen || DialogController.IsOpen || WorldMap.IsOpen;
         if (blocked)
         {
             if (_current != null)

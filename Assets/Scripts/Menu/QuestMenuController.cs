@@ -91,7 +91,7 @@ public class QuestMenuController : MonoBehaviour
 
     private void Update()
     {
-        if (IsQuestKeyPressed() && !InGameMenuController.IsMenuOpen && !DialogController.IsOpen)
+        if (IsQuestKeyPressed() && !InGameMenuController.IsMenuOpen && !DialogController.IsOpen && !WorldMap.IsOpen)
         {
             ToggleMenu();
         }
