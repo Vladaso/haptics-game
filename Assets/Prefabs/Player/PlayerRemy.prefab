@@ -1683,6 +1683,7 @@ GameObject:
   - component: {fileID: 4179382232702956072}
   - component: {fileID: 957533299386497594}
   - component: {fileID: 653911698586557296}
+  - component: {fileID: 4370103101174579202}
   - component: {fileID: 7613819363034338325}
   - component: {fileID: 758980685487678513}
   - component: {fileID: 2427184680481961991}
@@ -1763,9 +1764,9 @@ MonoBehaviour:
   <PredictedSpawn>k__BackingField: {fileID: 0}
   <PredictedOwner>k__BackingField: {fileID: 0}
   NetworkBehaviours:
-  - {fileID: 8941316046341877777}
+  - {fileID: 0}
   - {fileID: 4179382232702956072}
-  - {fileID: 957533299386497594}
+  - {fileID: 0}
   - {fileID: 653911698586557296}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
@@ -1981,6 +1982,22 @@ MonoBehaviour:
   _interpolation: 2
   _clientAuthoritative: 1
   _sendToOwner: 0
+--- !u!114 &4370103101174579202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4872141625238074504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c36341a3e80aa4fe096317c45dd79b00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerInteractor
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7109175360156896565}
+  _networkObjectCache: {fileID: 0}
+  scanInterval: 0.1
 --- !u!114 &7613819363034338325
 MonoBehaviour:
   m_ObjectHideFlags: 0

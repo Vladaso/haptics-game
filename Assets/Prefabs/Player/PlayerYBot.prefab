@@ -696,6 +696,7 @@ GameObject:
   - component: {fileID: 1243345921061932168}
   - component: {fileID: 6318908339057196741}
   - component: {fileID: 6080968523338858130}
+  - component: {fileID: -5164107936947136604}
   - component: {fileID: 2483916160819947784}
   - component: {fileID: 7338105760603956096}
   - component: {fileID: 1598959440215425220}
@@ -778,6 +779,7 @@ MonoBehaviour:
   - {fileID: 1284436024860135653}
   - {fileID: 3690623180935398339}
   - {fileID: 2896739472663853532}
+  - {fileID: 6080968523338858130}
   InitializedParentNetworkBehaviour: {fileID: 0}
   InitializedNestedNetworkObjects: []
   RuntimeParentNetworkBehaviour: {fileID: 0}
@@ -788,7 +790,7 @@ MonoBehaviour:
   _initializeOrder: 0
   _preventDespawnOnDisconnect: 0
   _defaultDespawnType: 0
-  _initializedTimestamp: -8584232554451086328
+  _initializedTimestamp: -8584221246188995708
   _localLevelOfDetailCalculationType: 0
   _useLevelOfDetail: 0
   _useRootLevelOfDetail: 1
@@ -807,7 +809,7 @@ MonoBehaviour:
   _spectatorInterpolation: 2
   _enableTeleport: 0
   _teleportThreshold: 1
-  <PrefabId>k__BackingField: 7
+  <PrefabId>k__BackingField: 8
   <SpawnableCollectionId>k__BackingField: 0
   <AssetPathHash>k__BackingField: 6893971807220129914
   SceneId: 0
@@ -1146,6 +1148,23 @@ MonoBehaviour:
   playerTransform: {fileID: 0}
   minimapCamera: {fileID: 2752650359808441016}
   minimapRenderTexture: {fileID: 8400000, guid: 254f2f9cb2ead477dbd568601663c855, type: 2}
+--- !u!114 &-5164107936947136604
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2784544622471579546}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c36341a3e80aa4fe096317c45dd79b00, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerInteractor
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 5786504670571888961}
+  _networkObjectCache: {fileID: 0}
+  scanInterval: 0.1
+  verboseLogging: 1
 --- !u!114 &2483916160819947784
 MonoBehaviour:
   m_ObjectHideFlags: 0

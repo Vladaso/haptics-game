@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de13b8f8c4d7a4dcbbbc84244384b735, type: 3}
+  m_Name: MinerBefore
+  m_EditorClassIdentifier: Assembly-CSharp::DialogTree
+  nodes:
+  - text: 'Pickaxe broke on me yesterday and these rocks won''t quarry themselves. Bring me 5 stones from the quarry and I''ll owe you one.'
+    choices:
+    - label: 'Consider it done.'
+      nextNodeIndex: 1
+      action: 1
+      actionQuest: {fileID: 11400000, guid: d2ed9960a837949a2b477438228e7aba, type: 2}
+    - label: 'Maybe later.'
+      nextNodeIndex: 2
+      action: 0
+      actionQuest: {fileID: 0}
+  - text: 'Good on you. The slate-grey ones crack easiest — watch your fingers.'
+    choices: []
+  - text: 'Suit yourself. I''ll be here.'
+    choices: []

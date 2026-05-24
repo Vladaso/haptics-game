@@ -1,0 +1,9 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="DialogRoot" class="dialog-root">
+        <ui:VisualElement name="DialogPanel" class="dialog-panel">
+            <ui:Label name="SpeakerLabel" text="Speaker" class="dialog-speaker" />
+            <ui:Label name="DialogBody" text="..." enable-rich-text="true" class="dialog-body" />
+            <ui:VisualElement name="ChoicesContainer" class="dialog-choices" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -9,38 +9,13 @@ public class QuestMenuController : MonoBehaviour
 {
     public static bool IsOpen { get; private set; }
 
-    private readonly struct QuestData
-    {
-        public readonly string Title;
-        public readonly string Description;
-        public QuestData(string title, string description) { Title = title; Description = description; }
-    }
-
-    private static readonly QuestData[] Quests =
-    {
-        new QuestData(
-            "The Lost Amulet of Valdros",
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur."),
-        new QuestData(
-            "Shadows of the Ancient Keep",
-            "Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam nisi ut aliquid ex ea commodi consequatur. Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam nihil molestiae consequatur, vel illum dolorem eum fugiat quo voluptas nulla pariatur."),
-        new QuestData(
-            "The Merchant's Debt",
-            "Neque porro quisquam est qui dolorem ipsum quia dolor sit amet, consectetur adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem. Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam nisi ut aliquid."),
-        new QuestData(
-            "Whispers in the Dark Forest",
-            "At vero eos et accusamus et iusto odio dignissimos ducimus qui blanditiis praesentium voluptatum deleniti atque corrupti quos dolores et quas molestias excepturi sint occaecati cupiditate non provident similique sunt in culpa qui officia deserunt mollitia animi id est laborum et dolorum fuga."),
-        new QuestData(
-            "The Sunken Temple of Varek",
-            "Nam libero tempore, cum soluta nobis est eligendi optio cumque nihil impedit quo minus id quod maxime placeat facere possimus, omnis voluptas assumenda est, omnis dolor repellendus. Temporibus autem quibusdam et aut officiis debitis aut rerum necessitatibus saepe eveniet ut et voluptates repudiandae sint."),
-    };
-
     private UIDocument _document;
     private VisualElement _root;
     private VisualElement _questListContainer;
     private Label _detailTitle;
     private Label _detailDesc;
     private readonly List<VisualElement> _questItems = new();
+    private readonly List<Quest> _currentQuests = new();
     private int _selectedIndex = -1;
     private bool _isOpen;
     private bool _previousCursorVisible;
@@ -56,7 +31,6 @@ public class QuestMenuController : MonoBehaviour
             return;
         }
 
-        // Hide immediately before Start() so there is no visible frame on startup.
         var root = _document.rootVisualElement;
         if (root != null)
         {
@@ -77,7 +51,6 @@ public class QuestMenuController : MonoBehaviour
             return;
         }
 
-        // Apply stylesheet programmatically — more reliable than a path-only <Style> tag in UXML.
         var sheet = Resources.Load<StyleSheet>("QuestMenuStyle");
         if (sheet != null)
             _root.styleSheets.Add(sheet);
@@ -92,20 +65,37 @@ public class QuestMenuController : MonoBehaviour
         if (_detailTitle        == null) Debug.LogWarning("QuestMenuController: QuestDetailTitle not found.");
         if (_detailDesc         == null) Debug.LogWarning("QuestMenuController: QuestDetailDesc not found.");
 
+        QuestManager.QuestStateChanged += OnQuestStateChanged;
         BuildQuestList();
 
-        // Explicit hide — _isOpen starts false so SetVisible(false) would early-return without this.
         _root.style.display = DisplayStyle.None;
         _root.pickingMode   = PickingMode.Ignore;
     }
 
+    private void OnDestroy()
+    {
+        QuestManager.QuestStateChanged -= OnQuestStateChanged;
+        if (_isOpen)
+        {
+            UnityEngine.Cursor.visible   = _previousCursorVisible;
+            UnityEngine.Cursor.lockState = _previousCursorLock;
+        }
+        if (IsOpen) IsOpen = false;
+    }
+
+    private void OnQuestStateChanged()
+    {
+        if (_questListContainer == null) return;
+        BuildQuestList();
+    }
+
     private void Update()
     {
-        if (IsQuestKeyPressed() && !InGameMenuController.IsMenuOpen)
+        if (IsQuestKeyPressed() && !InGameMenuController.IsMenuOpen && !DialogController.IsOpen)
         {
             ToggleMenu();
         }
-        else if (_isOpen && InGameMenuController.IsMenuOpen)
+        else if (_isOpen && (InGameMenuController.IsMenuOpen || DialogController.IsOpen))
         {
             SetVisible(false);
         }
@@ -120,10 +110,7 @@ public class QuestMenuController : MonoBehaviour
 #endif
     }
 
-    private void ToggleMenu()
-    {
-        SetVisible(!_isOpen);
-    }
+    private void ToggleMenu() => SetVisible(!_isOpen);
 
     private void SetVisible(bool visible)
     {
@@ -138,10 +125,13 @@ public class QuestMenuController : MonoBehaviour
             UnityEngine.Cursor.visible   = true;
             UnityEngine.Cursor.lockState = CursorLockMode.Confined;
 
-            if (_selectedIndex < 0 && Quests.Length > 0)
+            // Refresh on open in case quests changed while the menu was closed.
+            BuildQuestList();
+
+            if (_selectedIndex < 0 && _currentQuests.Count > 0)
                 SelectQuest(0);
         }
-        else if (!InGameMenuController.IsMenuOpen)
+        else if (!InGameMenuController.IsMenuOpen && !DialogController.IsOpen)
         {
             UnityEngine.Cursor.visible   = _previousCursorVisible;
             UnityEngine.Cursor.lockState = _previousCursorLock;
@@ -156,54 +146,102 @@ public class QuestMenuController : MonoBehaviour
         if (_questListContainer == null) return;
         _questListContainer.Clear();
         _questItems.Clear();
+        _currentQuests.Clear();
 
-        for (int i = 0; i < Quests.Length; i++)
+        // Active quests first, then Completed.
+        if (QuestManager.Instance != null)
         {
+            foreach (var q in QuestManager.Instance.GetByStatus(QuestStatus.Active))    _currentQuests.Add(q);
+            foreach (var q in QuestManager.Instance.GetByStatus(QuestStatus.Completed)) _currentQuests.Add(q);
+        }
+
+        if (_currentQuests.Count == 0)
+        {
+            var empty = new Label("No quests yet — go talk to someone.");
+            empty.AddToClassList("quest-item-title");
+            empty.style.opacity = 0.6f;
+            empty.pickingMode = PickingMode.Ignore;
+            _questListContainer.Add(empty);
+
+            if (_detailTitle != null) _detailTitle.text = "";
+            if (_detailDesc  != null) _detailDesc.text  = "";
+            _selectedIndex = -1;
+            return;
+        }
+
+        for (int i = 0; i < _currentQuests.Count; i++)
+        {
+            Quest q = _currentQuests[i];
             var item = new VisualElement();
             item.name = $"QuestItem_{i}";
             item.AddToClassList("quest-item");
 
-            var badge = new Label("QUEST");
+            var status = QuestManager.Instance != null ? QuestManager.Instance.GetStatus(q) : QuestStatus.Active;
+            bool isCompleted = status == QuestStatus.Completed;
+            if (isCompleted) item.AddToClassList("quest-item--completed");
+
+            var badge = new Label(isCompleted ? "✓ COMPLETED" : "QUEST");
             badge.AddToClassList("quest-item-badge");
             badge.pickingMode = PickingMode.Ignore;
 
-            var title = new Label(Quests[i].Title);
+            string baseTitle = string.IsNullOrEmpty(q.title) ? q.name : q.title;
+            string titleText = baseTitle;
+            if (!isCompleted && QuestManager.Instance != null && q.targetCount > 1)
+            {
+                int progress = QuestManager.Instance.GetProgress(q);
+                int target   = QuestManager.Instance.GetTarget(q);
+                titleText = $"{baseTitle}  ({progress}/{target})";
+            }
+            var title = new Label(titleText);
             title.AddToClassList("quest-item-title");
             title.pickingMode = PickingMode.Ignore;
 
             item.Add(badge);
             item.Add(title);
 
-            int capturedIndex = i;
-            item.AddManipulator(new Clickable(() => SelectQuest(capturedIndex)));
+            int captured = i;
+            item.AddManipulator(new Clickable(() => SelectQuest(captured)));
 
             _questItems.Add(item);
             _questListContainer.Add(item);
         }
+
+        // Keep selection valid after refresh.
+        if (_selectedIndex >= _currentQuests.Count) _selectedIndex = _currentQuests.Count - 1;
+        if (_selectedIndex >= 0) SelectQuest(_selectedIndex);
     }
 
     private void SelectQuest(int index)
     {
-        if (index < 0 || index >= Quests.Length) return;
+        if (index < 0 || index >= _currentQuests.Count) return;
 
         if (_selectedIndex >= 0 && _selectedIndex < _questItems.Count)
             _questItems[_selectedIndex].RemoveFromClassList("quest-item--selected");
 
         _selectedIndex = index;
-        _questItems[index].AddToClassList("quest-item--selected");
+        if (index < _questItems.Count)
+            _questItems[index].AddToClassList("quest-item--selected");
 
-        if (_detailTitle != null) _detailTitle.text = Quests[index].Title;
-        if (_detailDesc  != null) _detailDesc.text  = Quests[index].Description;
-    }
-
-    private void OnDestroy()
-    {
-        if (_isOpen)
+        Quest q = _currentQuests[index];
+        if (_detailTitle != null) _detailTitle.text = string.IsNullOrEmpty(q.title) ? q.name : q.title;
+        if (_detailDesc  != null)
         {
-            UnityEngine.Cursor.visible   = _previousCursorVisible;
-            UnityEngine.Cursor.lockState = _previousCursorLock;
+            string desc = q.description ?? "";
+            if (QuestManager.Instance != null)
+            {
+                var status = QuestManager.Instance.GetStatus(q);
+                if (status == QuestStatus.Completed)
+                {
+                    desc = $"<color=#96CD78>✓ Completed</color>\n\n{desc}";
+                }
+                else if (q.targetCount > 1)
+                {
+                    int progress = QuestManager.Instance.GetProgress(q);
+                    int target   = QuestManager.Instance.GetTarget(q);
+                    desc = $"Progress: {progress}/{target}\n\n{desc}";
+                }
+            }
+            _detailDesc.text = desc;
         }
-
-        if (IsOpen) IsOpen = false;
     }
 }

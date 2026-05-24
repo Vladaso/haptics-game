@@ -1,0 +1,8 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="ToastRoot" picking-mode="Ignore" class="toast-root">
+        <ui:VisualElement name="ToastPanel" picking-mode="Ignore" class="toast-panel">
+            <ui:Label name="ToastTitle" picking-mode="Ignore" text="Quest Completed!" class="toast-title" />
+            <ui:Label name="ToastQuest" picking-mode="Ignore" text="" class="toast-quest" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

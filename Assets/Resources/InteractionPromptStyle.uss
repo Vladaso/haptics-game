@@ -1,0 +1,31 @@
+.prompt-root {
+    position: absolute;
+    bottom: 14%;
+    left: 0;
+    right: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.prompt-label {
+    color: rgb(255, 255, 255);
+    font-size: 26px;
+    -unity-text-align: middle-center;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 22px;
+    padding-right: 22px;
+    background-color: rgba(0, 0, 0, 0.6);
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+    border-bottom-left-radius: 8px;
+    border-bottom-right-radius: 8px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.25);
+    border-bottom-color: rgba(255, 255, 255, 0.25);
+    border-left-color: rgba(255, 255, 255, 0.25);
+    border-right-color: rgba(255, 255, 255, 0.25);
+}

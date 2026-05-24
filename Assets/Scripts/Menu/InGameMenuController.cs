@@ -29,16 +29,6 @@ public class InGameMenuController : MonoBehaviour
         {
             Debug.LogWarning("InGameMenuController: Missing UIDocument.");
             enabled = false;
-            return;
-        }
-
-        // Hide before Start() — InGameMenu.uxml uses .menu-root (flex + fullscreen dimmer in USS)
-        // so one frame of default layout blocks the whole screen until Start() runs.
-        VisualElement root = _document.rootVisualElement;
-        if (root != null)
-        {
-            root.style.display = DisplayStyle.None;
-            root.pickingMode = PickingMode.Ignore;
         }
     }
 

@@ -1,0 +1,5 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="PromptRoot" picking-mode="Ignore" class="prompt-root">
+        <ui:Label name="PromptLabel" picking-mode="Ignore" text="Press E to talk" enable-rich-text="true" class="prompt-label" />
+    </ui:VisualElement>
+</ui:UXML>

@@ -245,6 +245,29 @@
   white-space: normal;
 }
 
+/* ── Completed quest variant ── */
+.quest-item--completed {
+  border-left-color: rgb(120, 175, 95);
+}
+
+.quest-item--completed:hover {
+  border-left-color: rgb(150, 205, 120);
+}
+
+.quest-item--completed.quest-item--selected {
+  border-left-color: rgb(170, 220, 140);
+}
+
+.quest-item--completed .quest-item-badge {
+  color: rgb(150, 205, 120);
+  opacity: 1;
+}
+
+.quest-item--completed .quest-item-title {
+  color: rgb(195, 215, 175);
+  opacity: 0.75;
+}
+
 /* ── Detail panel ── */
 .quest-detail-badge {
   font-size: 11px;

@@ -61,6 +61,20 @@ public class MenuController : MonoBehaviour
 #endif
     }
 
+    private void OnSettingsClicked()
+    {
+        Debug.Log("Settings not implemented yet.");
+    }
+
+    private void OnQuitClicked()
+    {
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
     private void OnDestroy()
     {
         startGameButton.onClick.RemoveListener(OnStartClicked);

@@ -38,25 +38,25 @@ public class MenuControllerV2 : MonoBehaviour
             return;
         }
 
-        _startButton = root.Q<Button>("StartButton");
-        _settingsButton = root.Q<Button>("SettingsButton");
-        _quitButton = root.Q<Button>("QuitButton");
+        _startButton        = root.Q<Button>("StartButton");
+        _settingsButton     = root.Q<Button>("SettingsButton");
+        _quitButton         = root.Q<Button>("QuitButton");
         _settingsBackButton = root.Q<Button>("BackButton");
-        _mainPanel = root.Q<VisualElement>("MainPanel");
-        _settingsPanel = root.Q<VisualElement>("SettingsPanel");
+        _mainPanel          = root.Q<VisualElement>("MainPanel");
+        _settingsPanel      = root.Q<VisualElement>("SettingsPanel");
 
-        if (_startButton != null) _startButton.clicked += OnStartClicked;
-        if (_settingsButton != null) _settingsButton.clicked += OnSettingsClicked;
-        if (_quitButton != null) _quitButton.clicked += OnQuitClicked;
+        if (_startButton        != null) _startButton.clicked        += OnStartClicked;
+        if (_settingsButton     != null) _settingsButton.clicked     += OnSettingsClicked;
+        if (_quitButton         != null) _quitButton.clicked         += OnQuitClicked;
         if (_settingsBackButton != null) _settingsBackButton.clicked += OnSettingsBackClicked;
 
         _muteSoundCheck = root.Q<VisualElement>("MuteSoundCheck");
-        _showFpsCheck = root.Q<VisualElement>("ShowFpsCheck");
+        _showFpsCheck   = root.Q<VisualElement>("ShowFpsCheck");
 
         var muteSoundRow = root.Q<VisualElement>("MuteSoundRow");
-        var showFpsRow = root.Q<VisualElement>("ShowFpsRow");
+        var showFpsRow   = root.Q<VisualElement>("ShowFpsRow");
         if (muteSoundRow != null) muteSoundRow.AddManipulator(new Clickable(ToggleMuteSound));
-        if (showFpsRow != null) showFpsRow.AddManipulator(new Clickable(ToggleShowFps));
+        if (showFpsRow   != null) showFpsRow.AddManipulator(new Clickable(ToggleShowFps));
 
         SyncCheckboxes();
         ShowPanel(_mainPanel);
@@ -64,9 +64,9 @@ public class MenuControllerV2 : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (_startButton != null) _startButton.clicked -= OnStartClicked;
-        if (_settingsButton != null) _settingsButton.clicked -= OnSettingsClicked;
-        if (_quitButton != null) _quitButton.clicked -= OnQuitClicked;
+        if (_startButton        != null) _startButton.clicked        -= OnStartClicked;
+        if (_settingsButton     != null) _settingsButton.clicked     -= OnSettingsClicked;
+        if (_quitButton         != null) _quitButton.clicked         -= OnQuitClicked;
         if (_settingsBackButton != null) _settingsBackButton.clicked -= OnSettingsBackClicked;
     }
 
@@ -102,27 +102,15 @@ public class MenuControllerV2 : MonoBehaviour
         if (scene.name != "MainScene") return;
         SceneManager.sceneLoaded -= OnGameSceneLoaded;
 
-        // Editor: keep FishNet demo HUD for manual Start Server / Start Client. Player builds:
-        // hide it and connect from code (dev: host; release: client only).
-#if !UNITY_EDITOR
+        // Suppress FishNet's built-in demo HUD.
         var hud = Object.FindAnyObjectByType<NetworkHudCanvases>();
         if (hud != null) hud.gameObject.SetActive(false);
-#endif
 
-#if !UNITY_EDITOR
+        InstanceFinder.ServerManager.StartConnection();
+        InstanceFinder.ClientManager.StartConnection();
+
         UnityEngine.Cursor.lockState = CursorLockMode.Locked;
-        UnityEngine.Cursor.visible = false;
-#endif
-
-#if UNITY_EDITOR
-        // Networking via NetworkHudCanvases.OnGUI
-#elif DEVELOPMENT_BUILD
-        if (Application.platform != RuntimePlatform.WebGLPlayer)
-            InstanceFinder.ServerManager.StartConnection();
-        InstanceFinder.ClientManager.StartConnection();
-#else
-        InstanceFinder.ClientManager.StartConnection();
-#endif
+        UnityEngine.Cursor.visible   = false;
     }
 
     // ── Quit ──────────────────────────────────────────────────────────────────
@@ -153,13 +141,13 @@ public class MenuControllerV2 : MonoBehaviour
     private void SyncCheckboxes()
     {
         SetCheckbox(_muteSoundCheck, GameSettings.MuteSound);
-        SetCheckbox(_showFpsCheck, GameSettings.ShowFps);
+        SetCheckbox(_showFpsCheck,   GameSettings.ShowFps);
     }
 
     private static void SetCheckbox(VisualElement el, bool on)
     {
         if (el == null) return;
         if (on) el.AddToClassList("settings-checkbox--on");
-        else el.RemoveFromClassList("settings-checkbox--on");
+        else    el.RemoveFromClassList("settings-checkbox--on");
     }
 }

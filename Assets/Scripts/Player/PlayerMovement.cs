@@ -143,7 +143,7 @@ public class PlayerMovement : NetworkBehaviour
 
     private void HandleLook()
     {
-        if (InGameMenuController.IsMenuOpen || QuestMenuController.IsOpen) return;
+        if (InGameMenuController.IsMenuOpen || QuestMenuController.IsOpen || DialogController.IsOpen) return;
 
         Vector2 look = lookAction.ReadValue<Vector2>();
         if (look.sqrMagnitude <= 0f) return;

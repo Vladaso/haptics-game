@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de13b8f8c4d7a4dcbbbc84244384b735, type: 3}
+  m_Name: WoodcutterBefore
+  m_EditorClassIdentifier: Assembly-CSharp::DialogTree
+  nodes:
+  - text: 'Oh hey! Perfect timing. My kindling pile is empty. Could you gather 5 branches from the forest for me?'
+    choices:
+    - label: 'Sure, I''ll help.'
+      nextNodeIndex: 1
+      action: 1
+      actionQuest: {fileID: 11400000, guid: b07f49b96d8db40d08500e835a5cbe26, type: 2}
+    - label: 'Not right now.'
+      nextNodeIndex: 2
+      action: 0
+      actionQuest: {fileID: 0}
+  - text: 'Brilliant! Look around the trees in the forest — branches are scattered all over the ground. Come find me when you have 5.'
+    choices: []
+  - text: 'Fair enough. Come find me if you change your mind.'
+    choices: []
