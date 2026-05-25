@@ -3,6 +3,9 @@ using UnityEngine;
 [CreateAssetMenu(fileName = "SurfaceType", menuName = "Audio/Surface Type")]
 public class SurfaceType : ScriptableObject
 {
+    [Tooltip("Mark this surface as water — enables water haptics when the player stands on it.")]
+    public bool isWater = false;
+
     public AudioClip[] walkClips;
     public AudioClip[] runClips;
     public AudioClip landClip;

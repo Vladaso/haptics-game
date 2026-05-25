@@ -41,20 +41,12 @@ public class HapticVisualizer : MonoBehaviour
 
     private void Awake()
     {
-        if (driver == null) driver = FindObjectOfType<HapticDriver>();
+        // Superseded by HapticTelemetryHud (auto-bootstrapped). The legacy left-strip
+        // canvas is hidden so the unified telemetry HUD is the only haptic UI on screen.
         if (root == null) root = gameObject;
-        root.SetActive(startVisible);
-
-        if ((strips == null || strips.Length == 0) && stripsContainer != null)
-        {
-            var list = new List<HapticStripGraphic>(stripsContainer.childCount);
-            for (int i = 0; i < stripsContainer.childCount; i++)
-            {
-                var s = stripsContainer.GetChild(i).GetComponent<HapticStripGraphic>();
-                if (s != null) list.Add(s);
-            }
-            strips = list.ToArray();
-        }
+        root.SetActive(false);
+        enabled = false;
+        Debug.Log("[HapticVisualizer] Deprecated; hidden. Unified haptic UI lives in HapticTelemetryHud. You can delete this GameObject from the scene at your convenience.");
     }
 
     private void Start()

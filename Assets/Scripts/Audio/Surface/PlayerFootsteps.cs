@@ -21,7 +21,35 @@ public class PlayerFootsteps : MonoBehaviour
 
     private static readonly int MoveXHash = Animator.StringToHash("MoveX");
     private static readonly int MoveYHash = Animator.StringToHash("MoveY");
-    private const float RunThreshold = 6f; // tune this — see below
+    private const float RunThreshold = 6f;
+
+    private float nextWaterHapticTime;
+    private bool lastInWater;
+
+    private void Update()
+    {
+        SurfaceType surface = DetectSurface();
+        bool inWater = surface != null && surface.isWater;
+
+        if (inWater != lastInWater)
+        {
+            lastInWater = inWater;
+            Debug.Log($"[PlayerFootsteps] water={inWater}  surface={surface?.name ?? "null"}  " +
+                $"triggerCurrent={footTrigger?.CurrentTrigger?.name ?? "null"}");
+        }
+
+        if (!inWater || Time.time < nextWaterHapticTime)
+            return;
+
+        nextWaterHapticTime = Time.time + 0.25f;
+        ResonanceHapticBridge.Emit(new ResonanceHapticEvent(
+            ResonanceHapticSemantic.Water,
+            ResonanceHapticPattern.Noise,
+            0.55f,
+            22f,
+            0.22f,
+            30));
+    }
 
     // Called by Animation Event on walk/run clips
     public void OnFootstep()
@@ -47,6 +75,17 @@ public class PlayerFootsteps : MonoBehaviour
         audioSource.PlayOneShot(clip, volume);
 
         Stepped?.Invoke(transform.position);
+
+        if (surface.isWater)
+        {
+            ResonanceHapticBridge.Emit(new ResonanceHapticEvent(
+                ResonanceHapticSemantic.Water,
+                ResonanceHapticPattern.Pulse,
+                isRunning ? 0.75f : 0.55f,
+                isRunning ? 28f : 22f,
+                0.18f,
+                30));
+        }
     }
 
     public void PlayJump()

@@ -13,7 +13,16 @@ public class PlayerCamera : NetworkBehaviour
     {
         // Since this will run on all clients that this object spawns for
         // we need to only instantiate the camera for the object we own.
-        if (IsOwner)
-            Instantiate(_cameraPrefab, _cameraHolder.position, _cameraHolder.rotation, _cameraHolder);
+        if (!IsOwner)
+            return;
+
+        Camera cameraInstance = Instantiate(_cameraPrefab, _cameraHolder.position, _cameraHolder.rotation, _cameraHolder);
+        ResonanceProbeController resonanceProbe = GetComponent<ResonanceProbeController>();
+        if (resonanceProbe == null)
+            resonanceProbe = gameObject.AddComponent<ResonanceProbeController>();
+
+        resonanceProbe.Initialize(cameraInstance, transform);
+        AnimalEcosystemDemoSpawner.EnsureRuntimeSpawner();
+        EcosystemWeatherController.Ensure();
     }
 }

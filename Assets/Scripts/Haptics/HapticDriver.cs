@@ -18,7 +18,7 @@ public class HapticDriver : MonoBehaviour
 
     [Header("Live test signal — editable while Play is running")]
     [Tooltip("When enabled, the inspector sliders below drive a single channel for bring-up testing. Turn off to let demo scripts (heartbeat, snakebite, ...) own the channels.")]
-    [SerializeField] private bool useTestSignal = true;
+    [SerializeField] private bool useTestSignal = false;
 
     [Tooltip("Which output channel receives the signal. 0 and 1 are wired to your two soldered actuators.")]
     [SerializeField, Range(0, 11)] private int channelToDrive = 0;
@@ -31,9 +31,20 @@ public class HapticDriver : MonoBehaviour
 
     [SerializeField] private SignalGeneratorType waveform = SignalGeneratorType.Sin;
 
+    [Header("Resonance Adapter (tuning)")]
+    [Tooltip("If true, the adapter is allowed to write torso channels when no direct driver has touched them in the guard window.")]
+    [SerializeField] private bool adapterWriteTorsoWhenFree = true;
+    [SerializeField, Range(0.02f, 0.35f)] private float adapterTorsoGuardSeconds = 0.10f;
+    [SerializeField, Range(0.05f, 1f)] private float adapterGainScale = 0.75f;
+    [SerializeField, Range(0.05f, 0.5f)] private float adapterMaxPhysicalGain = 0.28f;
+    [SerializeField] private bool adapterWarnOnTestSignal = true;
+
     private AsioOut _asio;
     private List<SignalGenerator> _generators;
     private ChannelState[] _state;
+    private float[] _lastWriteTimes;
+    private HapticWriteSource[] _lastWriteSources;
+    private ResonanceHapticDeviceAdapter _adapter;
 
     public int ChannelCount => _state?.Length ?? 0;
     public bool IsReady => _state != null;
@@ -132,29 +143,47 @@ public class HapticDriver : MonoBehaviour
         }
 
         _state = new ChannelState[channels];
+        _lastWriteTimes = new float[channels];
+        _lastWriteSources = new HapticWriteSource[channels];
         for (int i = 0; i < channels; i++)
+        {
             _state[i] = new ChannelState(0f, frequencyHz, waveform);
+            _lastWriteTimes[i] = -1000f;
+            _lastWriteSources[i] = HapticWriteSource.Direct;
+        }
+
+        _adapter = new ResonanceHapticDeviceAdapter(this, new ResonanceHapticDeviceAdapter.Settings
+        {
+            WriteTorsoWhenFree = adapterWriteTorsoWhenFree,
+            TorsoGuardSeconds = adapterTorsoGuardSeconds,
+            GainScale = adapterGainScale,
+            MaxPhysicalGain = adapterMaxPhysicalGain,
+            WarnOnTestSignal = adapterWarnOnTestSignal,
+        });
+        _adapter.Activate();
+        Debug.Log("[Haptic] ResonanceHapticDeviceAdapter created and activated by HapticDriver.");
     }
 
     void Update()
     {
-        if (_state == null || !useTestSignal) return;
-
-        for (int i = 0; i < _state.Length; i++)
+        if (_state != null && useTestSignal)
         {
-            float channelGain = (i == channelToDrive) ? gain : 0f;
-            if (_generators != null)
+            for (int i = 0; i < _state.Length; i++)
             {
-                var g = _generators[i];
-                g.Type = waveform;
-                g.Frequency = frequencyHz;
-                g.Gain = channelGain;
+                float channelGain = (i == channelToDrive) ? gain : 0f;
+                SetChannel(i, channelGain, frequencyHz, waveform, HapticWriteSource.TestSignal);
             }
-            _state[i] = new ChannelState(channelGain, frequencyHz, waveform);
         }
+
+        _adapter?.Tick(Time.time);
     }
 
     public void SetChannel(int channel, float channelGain, float channelFrequencyHz, SignalGeneratorType channelWaveform = SignalGeneratorType.Sin)
+    {
+        SetChannel(channel, channelGain, channelFrequencyHz, channelWaveform, HapticWriteSource.Direct);
+    }
+
+    public void SetChannel(int channel, float channelGain, float channelFrequencyHz, SignalGeneratorType channelWaveform, HapticWriteSource source)
     {
         if (_state == null) return;
         if ((uint)channel >= (uint)_state.Length) return;
@@ -167,26 +196,59 @@ public class HapticDriver : MonoBehaviour
             g.Gain = channelGain;
         }
         _state[channel] = new ChannelState(channelGain, channelFrequencyHz, channelWaveform);
+        RecordWrite(channel, source);
     }
 
     public void SetChannelGain(int channel, float channelGain)
+    {
+        SetChannelGain(channel, channelGain, HapticWriteSource.Direct);
+    }
+
+    public void SetChannelGain(int channel, float channelGain, HapticWriteSource source)
     {
         if (_state == null) return;
         if ((uint)channel >= (uint)_state.Length) return;
         if (_generators != null) _generators[channel].Gain = channelGain;
         var prev = _state[channel];
         _state[channel] = new ChannelState(channelGain, prev.FrequencyHz, prev.Waveform);
+        RecordWrite(channel, source);
     }
 
     public void SilenceAll()
     {
         if (_state == null) return;
         for (int i = 0; i < _state.Length; i++)
-        {
-            if (_generators != null) _generators[i].Gain = 0.0;
-            var prev = _state[i];
-            _state[i] = new ChannelState(0f, prev.FrequencyHz, prev.Waveform);
-        }
+            SetChannelGain(i, 0f, HapticWriteSource.Direct);
+    }
+
+    public bool WasRecentlyWrittenByOther(int channel, HapticWriteSource source, float windowSeconds)
+    {
+        if (_lastWriteTimes == null || _lastWriteSources == null) return false;
+        if ((uint)channel >= (uint)_lastWriteTimes.Length) return false;
+        if (_lastWriteSources[channel] == source) return false;
+        return Time.time - _lastWriteTimes[channel] <= Mathf.Max(0f, windowSeconds);
+    }
+
+    public HapticWriteSource GetLastWriteSource(int channel)
+    {
+        if (_lastWriteSources == null) return HapticWriteSource.Direct;
+        if ((uint)channel >= (uint)_lastWriteSources.Length) return HapticWriteSource.Direct;
+        return _lastWriteSources[channel];
+    }
+
+    public float GetLastWriteTime(int channel)
+    {
+        if (_lastWriteTimes == null) return -1000f;
+        if ((uint)channel >= (uint)_lastWriteTimes.Length) return -1000f;
+        return _lastWriteTimes[channel];
+    }
+
+    private void RecordWrite(int channel, HapticWriteSource source)
+    {
+        if (_lastWriteTimes == null || _lastWriteSources == null) return;
+        if ((uint)channel >= (uint)_lastWriteTimes.Length) return;
+        _lastWriteTimes[channel] = Time.time;
+        _lastWriteSources[channel] = source;
     }
 
     void OnApplicationQuit() => Cleanup();
@@ -194,10 +256,14 @@ public class HapticDriver : MonoBehaviour
 
     private void Cleanup()
     {
+        try { _adapter?.Deactivate(); } catch { }
+        _adapter = null;
         try { _asio?.Stop(); } catch { }
         try { _asio?.Dispose(); } catch { }
         _asio = null;
         _generators = null;
         _state = null;
+        _lastWriteTimes = null;
+        _lastWriteSources = null;
     }
 }

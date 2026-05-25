@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 [ExecuteAlways]
 public class SkyboxDriver : MonoBehaviour
@@ -10,6 +11,9 @@ public class SkyboxDriver : MonoBehaviour
     [SerializeField] private float sunYaw = 170f;
 
     private Material _runtimeSky;
+    private readonly List<GameObject> godRayObjects = new();
+    private float nextGodRayRefreshTime;
+    private bool godRaysVisible = true;
 
     [Header("Zenith (sky overhead)")]
     [SerializeField] private Color zenithDay = new Color(0.30f, 0.55f, 0.90f);
@@ -57,6 +61,10 @@ public class SkyboxDriver : MonoBehaviour
     [SerializeField] private float saturationNight = 0.7f;
 
     [SerializeField] private float sunIntensityDay = 1.2f;
+    [SerializeField] private float sunFlareIntensityDay = 0.08f;
+    [SerializeField] private float sunFlareLengthDay = 0.28f;
+    [SerializeField] private float cloudLightIntensityDay = 2.4f;
+    [SerializeField] private float cloudLightIntensityNight = 0.12f;
 
     void OnEnable()
     {
@@ -97,12 +105,68 @@ public class SkyboxDriver : MonoBehaviour
         _runtimeSky.SetFloat("_HorizonFogDensity", Blend(fogDensityDay, fogDensityDusk, fogDensityNight, dayW, duskW, nightW));
         _runtimeSky.SetFloat("_AtmosphereThickness", Blend(atmosphereDay, atmosphereDusk, atmosphereNight, dayW, duskW, nightW));
         _runtimeSky.SetFloat("_SkySaturation", Blend(saturationDay, saturationDusk, saturationNight, dayW, duskW, nightW));
+        ApplySunFlareControls(sunHeight, dayW, duskW, nightW);
 
         // Sun light
-        float sunUp = Mathf.Clamp01(sunHeight * 2f);
+        float sunUp = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.34f, sunHeight));
         sunLight.color = Color.Lerp(sunColorDusk, sunColorDay, sunUp);
-        sunLight.intensity = sunIntensityDay * Mathf.Clamp01(sunHeight * 1.5f + 0.1f);
+        sunLight.intensity = sunIntensityDay * sunUp;
         sunLight.enabled = sunLight.intensity > 0.001f;
+        SetGodRaysVisible(sunUp > 0.035f);
+    }
+
+    private void ApplySunFlareControls(float sunHeight, float dayW, float duskW, float nightW)
+    {
+        float sunVisible = sunHeight > 0.02f
+            ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.22f, sunHeight))
+            : 0f;
+        SetSkyFloat("_SunFlareIntensity", sunFlareIntensityDay * sunVisible);
+        SetSkyFloat("_SunFlareLength", sunFlareLengthDay * sunVisible);
+        SetSkyFloat("_SunHaze", Mathf.Lerp(0f, 0.12f, sunVisible));
+        SetSkyFloat("_SunSize", Mathf.Lerp(0f, 0.05f, sunVisible));
+        SetSkyFloat("_SunFlareRayCount", sunVisible > 0.01f ? 8f : 0f);
+        SetSkyFloat("_SunConvergence", sunVisible > 0.01f ? 4f : 0f);
+        SetSkyFloat("_CloudLightIntensity", sunVisible > 0f
+            ? Blend(cloudLightIntensityDay, cloudLightIntensityDay * 0.42f, cloudLightIntensityNight, dayW, duskW, nightW)
+            : 0f);
+    }
+
+    private void SetSkyFloat(string property, float value)
+    {
+        if (_runtimeSky.HasProperty(property))
+            _runtimeSky.SetFloat(property, value);
+    }
+
+    private void SetGodRaysVisible(bool visible)
+    {
+        if (Time.time >= nextGodRayRefreshTime || godRayObjects.Count == 0)
+        {
+            RefreshGodRayObjects();
+            nextGodRayRefreshTime = Time.time + 3f;
+        }
+
+        if (godRaysVisible == visible)
+            return;
+
+        godRaysVisible = visible;
+        for (int i = 0; i < godRayObjects.Count; i++)
+        {
+            GameObject go = godRayObjects[i];
+            if (go != null)
+                go.SetActive(visible);
+        }
+    }
+
+    private void RefreshGodRayObjects()
+    {
+        godRayObjects.Clear();
+        Transform[] transforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < transforms.Length; i++)
+        {
+            Transform t = transforms[i];
+            if (t != null && t.name.IndexOf("GodRays", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                godRayObjects.Add(t.gameObject);
+        }
     }
 
     static Color Blend(Color day, Color dusk, Color night, float dW, float duW, float nW)

@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b2b4a0b3d90514ea19a46ab4d6247676, type: 3}
   m_Name: WaterSurface
   m_EditorClassIdentifier: Assembly-CSharp::SurfaceType
+  isWater: 1
   walkClips:
   - {fileID: 8300000, guid: adf4e7fa93007bd49937217a0922f285, type: 3}
   - {fileID: 8300000, guid: b9a5f4a46006d6f429a02ea0fadc4809, type: 3}

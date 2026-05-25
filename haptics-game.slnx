@@ -1,4 +1,4 @@
-﻿<Solution>
+<Solution>
   <Project Path="FishNet.Runtime.csproj" />
   <Project Path="FishNet.Codegen.Cecil.csproj" />
   <Project Path="GameKit.Dependencies.csproj" />
