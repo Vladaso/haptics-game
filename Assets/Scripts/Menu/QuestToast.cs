@@ -103,6 +103,19 @@ public class QuestToast : MonoBehaviour
         _routine = StartCoroutine(ShowRoutine());
     }
 
+    // Show an arbitrary banner (not tied to a quest), e.g. "Portal Open!".
+    public void ShowMessage(string title, string subtitle)
+    {
+        if (_root == null) Start();
+        if (_root == null) { Debug.LogWarning("[QuestToast] ShowMessage called but _root is null."); return; }
+
+        if (_titleLabel != null) _titleLabel.text = title ?? "";
+        if (_questLabel != null) _questLabel.text = subtitle ?? "";
+
+        if (_routine != null) StopCoroutine(_routine);
+        _routine = StartCoroutine(ShowRoutine());
+    }
+
     // Manual context-menu test button — right-click the QuestToast component header → Test Toast.
     [ContextMenu("Test Toast")]
     private void TestToast()
