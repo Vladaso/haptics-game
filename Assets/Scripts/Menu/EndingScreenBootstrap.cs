@@ -17,6 +17,7 @@ public static class EndingScreenBootstrap
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (Application.isBatchMode) return; // No UI on a headless/dedicated server.
         if (!scene.IsValid() || scene.name != "EndingScene") return;
         CreateUI();
     }

@@ -16,6 +16,7 @@ public static class MenuSceneV2Bootstrap
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (Application.isBatchMode) return; // No UI on a headless/dedicated server.
         if (!scene.IsValid() || scene.name != SceneName) return;
         CreateMenuUI();
     }

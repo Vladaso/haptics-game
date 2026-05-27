@@ -35,10 +35,20 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     private float lastKnownSunIntensity = 1f;
     private Color lastKnownSunColor = Color.white;
     private float nextRainHapticTime;
+    private bool headless;
+
+    // A dedicated/headless server has no graphics device and strips all shaders
+    // (Dedicated Server Optimizations). Building the cosmetic weather rig there
+    // throws on new Material(nullShader) and would crash startup before networking.
+    private static bool IsHeadless()
+        => Application.isBatchMode
+           || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
     {
+        if (IsHeadless())
+            return;
         if (FindObjectsByType<EcosystemWeatherController>(FindObjectsSortMode.None).Length > 0)
             return;
 
@@ -58,8 +68,16 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void Awake()
     {
+        headless = IsHeadless();
         if (InstanceFinder.ClientManager != null)
             InstanceFinder.ClientManager.RegisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
+
+        // On a headless server there is no rendering, audio or input to drive.
+        // Keep the broadcast registration above so the object is still a valid
+        // network listener, but never touch graphics resources.
+        if (headless)
+            return;
+
         previousFogEnabled = RenderSettings.fog;
         previousFogColor = RenderSettings.fogColor;
         previousFogDensity = RenderSettings.fogDensity;
@@ -73,6 +91,10 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     {
         if (InstanceFinder.ClientManager != null)
             InstanceFinder.ClientManager.UnregisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
+
+        if (headless)
+            return;
+
         RenderSettings.fog = previousFogEnabled;
         RenderSettings.fogColor = previousFogColor;
         RenderSettings.fogDensity = previousFogDensity;
@@ -80,6 +102,9 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void Update()
     {
+        if (headless)
+            return;
+
         Keyboard keyboard = Keyboard.current;
         bool canControlWeather = InstanceFinder.NetworkManager == null || InstanceFinder.IsServerStarted;
         if (keyboard != null && canControlWeather)
@@ -107,6 +132,9 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (headless)
+            return;
+
         ApplyFogAndLighting();
     }
 
@@ -339,6 +367,13 @@ public sealed class EcosystemWeatherController : MonoBehaviour
             shader = Shader.Find("Sprites/Default");
         if (shader == null)
             shader = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+        if (shader == null)
+        {
+            // No shaders available (e.g. shaders stripped from the build).
+            // Bail out gracefully instead of throwing in the Material constructor.
+            Debug.LogWarning("EcosystemWeatherController: no rain shader available; skipping rain material.");
+            return null;
+        }
 
         rainMaterial = new Material(shader)
         {

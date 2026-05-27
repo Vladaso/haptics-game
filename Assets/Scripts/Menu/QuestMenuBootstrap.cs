@@ -15,6 +15,7 @@ public static class QuestMenuBootstrap
 
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
+        if (Application.isBatchMode) return; // No UI on a headless/dedicated server.
         if (!scene.IsValid() || scene.name != "MainScene")
             return;
 
