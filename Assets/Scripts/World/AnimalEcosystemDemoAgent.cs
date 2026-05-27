@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
 using ithappy.Animals_FREE;
 using UnityEngine;
 
@@ -11,7 +13,7 @@ public enum AnimalEcosystemRole
     Wanderer
 }
 
-public sealed class AnimalEcosystemDemoAgent : MonoBehaviour
+public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
 {
     private const float DecisionInterval = 0.35f;
     private const float ArriveDistance = 0.85f;
@@ -62,6 +64,8 @@ public sealed class AnimalEcosystemDemoAgent : MonoBehaviour
     private float smoothedPlayerSpeed;
     private AnimalEcosystemScenario lastScenario;
     private bool running;
+    private readonly SyncVar<float> _syncVert = new();
+    private readonly SyncVar<float> _syncRunState = new();
     private AnimalState state;
 
     private enum AnimalState
@@ -150,6 +154,16 @@ public sealed class AnimalEcosystemDemoAgent : MonoBehaviour
 
     private void Update()
     {
+        if (!IsServerInitialized)
+        {
+            if (animator != null)
+            {
+                animator.SetFloat("Vert", _syncVert.Value);
+                animator.SetFloat("State", _syncRunState.Value);
+            }
+            return;
+        }
+
         if (player == null)
             player = Camera.main != null ? Camera.main.transform : null;
 
@@ -164,6 +178,11 @@ public sealed class AnimalEcosystemDemoAgent : MonoBehaviour
         Move();
         RecordTraceSample();
         EmitMovementHaptics();
+        if (IsSpawned && animator != null)
+        {
+            _syncVert.Value = animator.GetFloat("Vert");
+            _syncRunState.Value = animator.GetFloat("State");
+        }
     }
 
     public int CopyRecentTrace(Vector3[] destinationBuffer, float maxAgeSeconds)

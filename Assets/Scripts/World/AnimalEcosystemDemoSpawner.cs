@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Collections;
+using FishNet;
+using FishNet.Object;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -43,12 +45,14 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
 
     private void Start()
     {
+        if (!InstanceFinder.IsServerStarted) return;
         if (spawnOnStart)
             StartCoroutine(SpawnWhenReady());
     }
 
     private void Update()
     {
+        if (!InstanceFinder.IsServerStarted) return;
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.pKey.wasPressedThisFrame)
         {
@@ -181,7 +185,12 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
                 continue;
 
             if (Application.isPlaying)
-                Destroy(spawned[i]);
+            {
+                if (InstanceFinder.IsServerStarted)
+                    InstanceFinder.ServerManager.Despawn(spawned[i]);
+                else
+                    Destroy(spawned[i]);
+            }
             else
                 DestroyImmediate(spawned[i]);
         }
@@ -208,6 +217,9 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
         if (agent == null)
             agent = instance.AddComponent<AnimalEcosystemDemoAgent>();
         agent.Configure(role, player, grounded, radius, label, SafeAnimalPoint(shelter, 12f), SafeAnimalPoint(threat, 12f));
+        NetworkObject nob = instance.GetComponent<NetworkObject>();
+        if (nob != null)
+            InstanceFinder.ServerManager.Spawn(nob);
         spawned.Add(instance);
     }
 
@@ -544,13 +556,13 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
 #if UNITY_EDITOR
         string[] paths =
         {
-            "Assets/ithappy/Animals_FREE/Prefabs/Chicken_001.prefab",
-            "Assets/ithappy/Animals_FREE/Prefabs/Deer_001.prefab",
-            "Assets/ithappy/Animals_FREE/Prefabs/Dog_001.prefab",
-            "Assets/ithappy/Animals_FREE/Prefabs/Horse_001.prefab",
-            "Assets/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab",
-            "Assets/ithappy/Animals_FREE/Prefabs/Pinguin_001.prefab",
-            "Assets/ithappy/Animals_FREE/Prefabs/Tiger_001.prefab"
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Chicken_001.prefab",
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Deer_001.prefab",
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Dog_001.prefab",
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Horse_001.prefab",
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Kitty_001.prefab",
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Pinguin_001.prefab",
+            "Assets/External/ithappy/Animals_FREE/Prefabs/Tiger_001.prefab"
         };
 
         List<GameObject> loaded = new(paths.Length);

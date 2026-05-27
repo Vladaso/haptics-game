@@ -1,3 +1,6 @@
+using FishNet;
+using FishNet.Broadcast;
+using FishNet.Transporting;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -55,6 +58,8 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void Awake()
     {
+        if (InstanceFinder.ClientManager != null)
+            InstanceFinder.ClientManager.RegisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
         previousFogEnabled = RenderSettings.fog;
         previousFogColor = RenderSettings.fogColor;
         previousFogDensity = RenderSettings.fogDensity;
@@ -66,6 +71,8 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (InstanceFinder.ClientManager != null)
+            InstanceFinder.ClientManager.UnregisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
         RenderSettings.fog = previousFogEnabled;
         RenderSettings.fogColor = previousFogColor;
         RenderSettings.fogDensity = previousFogDensity;
@@ -74,7 +81,8 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     private void Update()
     {
         Keyboard keyboard = Keyboard.current;
-        if (keyboard != null)
+        bool canControlWeather = InstanceFinder.NetworkManager == null || InstanceFinder.IsServerStarted;
+        if (keyboard != null && canControlWeather)
         {
             if (keyboard.digit7Key.wasPressedThisFrame)
                 SetWeather(EcosystemWeatherState.Clear);
@@ -119,6 +127,8 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     public void SetWeather(EcosystemWeatherState next)
     {
         state = next;
+        if (InstanceFinder.IsServerStarted)
+            InstanceFinder.ServerManager.Broadcast(new WeatherBroadcast { State = next });
         targetIntensity = next == EcosystemWeatherState.Clear ? 0f
             : next == EcosystemWeatherState.Mist ? 0.55f
             : next == EcosystemWeatherState.MistRain ? 0.82f
@@ -371,4 +381,16 @@ public sealed class EcosystemWeatherController : MonoBehaviour
         return null;
 #endif
     }
+
+    private void OnWeatherBroadcast(WeatherBroadcast msg, Channel channel)
+    {
+        if (InstanceFinder.IsServerStarted)
+            return;
+        SetWeather(msg.State);
+    }
+}
+
+public struct WeatherBroadcast : IBroadcast
+{
+    public EcosystemWeatherState State;
 }

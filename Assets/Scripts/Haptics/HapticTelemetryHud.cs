@@ -20,8 +20,8 @@ public sealed class HapticTelemetryHud : MonoBehaviour
     private const float FooterHeight = 16f;
     private const float IdleAfterSeconds = 0.4f;
 
-    [SerializeField] private Key toggleVisibilityKey = Key.F1;
-    [SerializeField] private Key togglePhysicalKey = Key.F2;
+    [SerializeField] private Key toggleVisibilityKey = Key.F2;
+    [SerializeField] private Key togglePhysicalKey = Key.F3;
 
     private HapticDriver driver;
     private bool hudVisible = true;
@@ -51,7 +51,7 @@ public sealed class HapticTelemetryHud : MonoBehaviour
     private void Start()
     {
         driver = FindFirstObjectByType<HapticDriver>();
-        hudVisible = PlayerPrefs.GetInt("haptic_hud_visible", 1) == 1;
+        hudVisible = PlayerPrefs.GetInt("haptic_hud_visible", 0) == 1;
         physicalCollapsed = PlayerPrefs.GetInt("haptic_hud_collapsed", 0) == 1;
     }
 
@@ -108,7 +108,7 @@ public sealed class HapticTelemetryHud : MonoBehaviour
         Rect headerRect = new Rect(x + 12f, cursorY, PanelWidth - 24f, HeaderHeight);
         GUI.Label(headerRect, "HAPTIC TELEMETRY", titleStyle);
         GUI.Label(new Rect(x + PanelWidth - 110f, cursorY, 96f, HeaderHeight),
-            physicalCollapsed ? "[F2 expand]" : "[F2 collapse]",
+            physicalCollapsed ? $"[{togglePhysicalKey} expand]" : $"[{togglePhysicalKey} collapse]",
             dimStyle);
         cursorY += HeaderHeight;
 

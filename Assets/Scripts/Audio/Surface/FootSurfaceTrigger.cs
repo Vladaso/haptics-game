@@ -1,11 +1,19 @@
+using FishNet.Object;
 using UnityEngine;
 
 public class FootSurfaceTrigger : MonoBehaviour
 {
-    // True when the player is currently inside a water surface trigger.
+    // True when the LOCAL player is currently inside a water surface trigger.
     public static bool IsPlayerInWater { get; private set; }
 
     public SurfaceType CurrentTrigger { get; private set; }
+
+    // Only the local owned player should update the shared static.
+    private bool IsLocalPlayer()
+    {
+        NetworkObject nob = GetComponentInParent<NetworkObject>();
+        return nob == null || nob.IsOwner;
+    }
 
     private void OnTriggerEnter(Collider other)
     {
@@ -13,7 +21,7 @@ public class FootSurfaceTrigger : MonoBehaviour
         if (tag != null && tag.surfaceType != null)
         {
             CurrentTrigger = tag.surfaceType;
-            if (CurrentTrigger.isWater)
+            if (CurrentTrigger.isWater && IsLocalPlayer())
                 IsPlayerInWater = true;
         }
     }
@@ -23,7 +31,7 @@ public class FootSurfaceTrigger : MonoBehaviour
         SurfaceTag tag = other.GetComponent<SurfaceTag>();
         if (tag != null && tag.surfaceType == CurrentTrigger)
         {
-            if (CurrentTrigger.isWater)
+            if (CurrentTrigger.isWater && IsLocalPlayer())
                 IsPlayerInWater = false;
             CurrentTrigger = null;
         }
@@ -31,7 +39,8 @@ public class FootSurfaceTrigger : MonoBehaviour
 
     private void OnDisable()
     {
-        IsPlayerInWater = false;
+        if (IsLocalPlayer())
+            IsPlayerInWater = false;
         CurrentTrigger = null;
     }
 }
