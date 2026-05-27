@@ -1,0 +1,12 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" editor-extension-mode="False">
+    <ui:VisualElement name="EndingRoot" class="ending-root">
+        <ui:VisualElement name="EndingPanel" class="ending-panel">
+            <ui:Label name="EndingTitle" text="The End" class="ending-title" />
+            <ui:Label name="EndingSubtitle" text="Thanks for playing!" class="ending-subtitle" />
+            <ui:VisualElement name="EndingButtons" class="ending-buttons">
+                <ui:Button name="MenuButton" text="Return to Menu" class="ending-button" />
+                <ui:Button name="QuitButton" text="Quit" class="ending-button ending-button--secondary" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

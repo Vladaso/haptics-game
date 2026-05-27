@@ -1,0 +1,88 @@
+.ending-root {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(10, 9, 14);
+}
+
+.ending-panel {
+    align-items: center;
+    justify-content: center;
+    padding-top: 48px;
+    padding-bottom: 48px;
+    padding-left: 72px;
+    padding-right: 72px;
+}
+
+.ending-title {
+    color: rgb(230, 195, 112);
+    font-size: 96px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    letter-spacing: 8px;
+    margin-bottom: 12px;
+}
+
+.ending-subtitle {
+    color: rgb(238, 218, 178);
+    font-size: 28px;
+    -unity-text-align: middle-center;
+    opacity: 0.9;
+    margin-bottom: 56px;
+}
+
+.ending-buttons {
+    flex-direction: row;
+    justify-content: center;
+}
+
+.ending-button {
+    min-width: 220px;
+    height: 60px;
+    margin-left: 12px;
+    margin-right: 12px;
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: rgb(16, 10, 4);
+    background-color: rgb(196, 158, 78);
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    border-bottom-left-radius: 6px;
+    border-bottom-right-radius: 6px;
+    border-top-width: 0;
+    border-bottom-width: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    transition-property: background-color, scale;
+    transition-duration: 0.12s;
+}
+
+.ending-button:hover {
+    background-color: rgb(230, 195, 112);
+    scale: 1.04 1.04;
+}
+
+.ending-button:active {
+    background-color: rgb(170, 134, 60);
+}
+
+.ending-button--secondary {
+    color: rgb(238, 218, 178);
+    background-color: rgba(60, 50, 30, 0.85);
+    border-top-width: 2px;
+    border-bottom-width: 2px;
+    border-left-width: 2px;
+    border-right-width: 2px;
+    border-top-color: rgb(196, 158, 78);
+    border-bottom-color: rgb(196, 158, 78);
+    border-left-color: rgb(196, 158, 78);
+    border-right-color: rgb(196, 158, 78);
+}
+
+.ending-button--secondary:hover {
+    background-color: rgba(90, 74, 44, 0.95);
+}

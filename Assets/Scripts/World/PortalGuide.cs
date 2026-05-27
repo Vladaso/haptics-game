@@ -1,13 +1,19 @@
+using System.Collections;
 using System.Collections.Generic;
+using FishNet;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
-// Once every quest is completed, fires a "Portal Open!" banner and spawns a 3D arrow
-// that floats in front of the player and points toward the portal. When the player
-// reaches the portal, the arrow is destroyed for good (it's no longer needed).
+// Once every quest is completed (quests are shared across the session), this:
+//   1. fires a "Portal Open!" banner and spawns a 3D arrow that floats in front of the
+//      local player and points toward the portal (the arrow retires when reached);
+//   2. lets the local player walk into the portal to finish THE GAME FOR THEMSELVES —
+//      it fades out, disconnects this client, and loads the EndingScene. Other players
+//      keep playing (the dedicated server and their sessions are untouched).
+// Until all quests are done the portal is "sealed": walking in just shows a hint.
 //
-// Auto-created by PortalGuideBootstrap on the portal — no manual scene setup. The set
-// of "all quests" is gathered from the NPCs in the scene (each NPC owns one quest);
-// assign `requiredQuests` explicitly only if you want to override that.
+// Auto-created by PortalGuideBootstrap — no manual scene setup. The set of "all quests"
+// is gathered from the NPCs in the scene; assign `requiredQuests` to override.
 public class PortalGuide : MonoBehaviour
 {
     [Header("Portal")]
@@ -32,9 +38,15 @@ public class PortalGuide : MonoBehaviour
     public float bobSpeed = 2.2f;
     public Color arrowColor = new Color(1f, 0.82f, 0.25f, 1f);
 
-    [Header("Arrival")]
+    [Header("Arrival / Ending")]
     [Tooltip("When the player gets this close to the portal, the arrow vanishes forever.")]
     public float arriveRadius = 6f;
+    [Tooltip("When the player gets this close AND all quests are done, the ending begins.")]
+    public float enterRadius = 3.5f;
+    [Tooltip("Scene loaded for this player when they step through the open portal.")]
+    public string endingScene = "EndingScene";
+    [Tooltip("Seconds to fade to black before loading the ending.")]
+    public float fadeSeconds = 1.2f;
 
     [Header("Alert")]
     public string alertTitle = "Portal Open!";
@@ -42,8 +54,16 @@ public class PortalGuide : MonoBehaviour
     [Tooltip("Delay before the portal banner shows, so the final 'Quest Completed!' toast plays first.")]
     public float alertDelay = 1.5f;
 
-    private bool _triggered;     // all-quests-complete event already handled
+    [Header("Sealed (quests unfinished)")]
+    public string sealedTitle = "The portal is sealed";
+    public string sealedSubtitle = "Complete all quests to open it.";
+    [Tooltip("Minimum seconds between repeated 'sealed' hints.")]
+    public float sealedCooldown = 4f;
+
+    private bool _triggered;     // all-quests-complete handled (arrow + alert)
     private bool _retired;       // player reached portal; never show arrow again
+    private bool _ending;        // ending sequence started; ignore everything else
+    private float _nextSealedHint;
     private Transform _target;   // resolved portal transform
     private GameObject _arrow;
     private Transform _arrowTr;
@@ -61,7 +81,7 @@ public class PortalGuide : MonoBehaviour
 
         if (_target == null)
             Debug.LogWarning($"[PortalGuide] No portal found (looked for an object named '{portalName}'). " +
-                             "The arrow can't point anywhere — set portalName or portalTarget.");
+                             "Set portalName or portalTarget.");
         if (requiredQuests == null || requiredQuests.Length == 0)
             Debug.LogWarning("[PortalGuide] No required quests resolved (no NPCs with quests found). " +
                              "Completion can never trigger.");
@@ -94,8 +114,7 @@ public class PortalGuide : MonoBehaviour
 
     private void OnQuestCompleted(Quest _)
     {
-        if (_triggered) return;
-        if (!AllComplete()) return;
+        if (_triggered || !AllComplete()) return;
         _triggered = true;
         OnAllQuestsComplete();
     }
@@ -114,8 +133,8 @@ public class PortalGuide : MonoBehaviour
     {
         Debug.Log("[PortalGuide] All quests complete — portal is open.");
 
-        // Delay the banner so the final "Quest Completed!" toast (which shares the same
-        // toast instance) plays first and isn't overwritten.
+        // Delay the banner so the final "Quest Completed!" toast (same toast instance)
+        // plays first and isn't overwritten.
         if (alertDelay > 0f) Invoke(nameof(FireAlert), alertDelay);
         else FireAlert();
 
@@ -124,7 +143,92 @@ public class PortalGuide : MonoBehaviour
 
     private void FireAlert() => QuestToast.Instance?.ShowMessage(alertTitle, alertSubtitle);
 
-    // ── Arrow ──────────────────────────────────────────────────────────────
+    private void Update()
+    {
+        if (_ending) return;
+
+        // Late joiners (or a missed event) still need the arrow/alert: detect completion here too.
+        if (!_triggered && AllComplete())
+        {
+            _triggered = true;
+            OnAllQuestsComplete();
+        }
+
+        if (_target == null) return;
+        Camera cam = Camera.main; // local player proxy (enabled only for the owner)
+        if (cam == null) return;
+
+        Vector3 toPortal = _target.position - cam.transform.position;
+        toPortal.y = 0f;
+        float dist = toPortal.magnitude;
+
+        // ── Portal interaction ──
+        if (dist <= enterRadius)
+        {
+            if (AllComplete()) { BeginEnding(); return; }
+            ShowSealedHint();
+        }
+
+        // ── Arrow ──
+        if (_arrow == null) return;
+
+        if (dist <= arriveRadius) { RetireArrow(); return; }
+
+        Vector3 fwd = cam.transform.forward; fwd.y = 0f;
+        if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward; else fwd.Normalize();
+        float bob = Mathf.Sin(Time.time * bobSpeed) * bobAmplitude;
+        _arrowTr.position = cam.transform.position + fwd * pointerDistance + Vector3.up * (pointerHeight + bob);
+        _arrowTr.localScale = Vector3.one * pointerScale;
+
+        Vector3 dir = _target.position - _arrowTr.position; dir.y = 0f;
+        if (dir.sqrMagnitude > 0.0001f)
+            _arrowTr.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+    }
+
+    private void ShowSealedHint()
+    {
+        if (Time.time < _nextSealedHint) return;
+        _nextSealedHint = Time.time + sealedCooldown;
+        QuestToast.Instance?.ShowMessage(sealedTitle, sealedSubtitle);
+    }
+
+    // ── Ending (per player) ──────────────────────────────────────────────────
+    private void BeginEnding()
+    {
+        if (_ending) return;
+        _ending = true;
+        RetireArrow();
+        Debug.Log("[PortalGuide] Player entered the open portal — ending the game for this player.");
+        StartCoroutine(EndingRoutine());
+    }
+
+    private IEnumerator EndingRoutine()
+    {
+        var fader = new GameObject("PortalFade").AddComponent<ScreenFader>();
+
+        float t = 0f;
+        float dur = Mathf.Max(0.01f, fadeSeconds);
+        while (t < dur)
+        {
+            t += Time.deltaTime;
+            fader.Alpha = Mathf.Clamp01(t / dur);
+            yield return null;
+        }
+        fader.Alpha = 1f;
+
+        // Leave the session. In production each player is a pure client, so this only
+        // disconnects this player; the dedicated server and others are unaffected. On a
+        // dev host the server is also stopped (only relevant to local two-editor testing).
+        if (InstanceFinder.ClientManager != null && InstanceFinder.IsClientStarted)
+            InstanceFinder.ClientManager.StopConnection();
+        if (InstanceFinder.ServerManager != null && InstanceFinder.IsServerStarted)
+            InstanceFinder.ServerManager.StopConnection(true);
+
+        yield return null;
+        SceneManager.LoadScene(endingScene);
+    }
+
+    // ── Arrow build / teardown ─────────────────────────────────────────────────
     private void BuildArrow()
     {
         if (_arrow != null) return;
@@ -173,43 +277,12 @@ public class PortalGuide : MonoBehaviour
         return m;
     }
 
-    private void Update()
-    {
-        if (_retired) return;
-        if (_arrow == null || _target == null) return;
-
-        Camera cam = Camera.main;
-        if (cam == null) return;
-
-        // Retire once the player is close enough to the portal (use the camera as the player proxy).
-        Vector3 toPortalFlat = _target.position - cam.transform.position;
-        toPortalFlat.y = 0f;
-        if (toPortalFlat.magnitude <= arriveRadius)
-        {
-            RetireArrow();
-            return;
-        }
-
-        // Float in front of the player.
-        Vector3 fwd = cam.transform.forward; fwd.y = 0f;
-        if (fwd.sqrMagnitude < 0.0001f) fwd = Vector3.forward; else fwd.Normalize();
-        float bob = Mathf.Sin(Time.time * bobSpeed) * bobAmplitude;
-        _arrowTr.position = cam.transform.position + fwd * pointerDistance + Vector3.up * (pointerHeight + bob);
-        _arrowTr.localScale = Vector3.one * pointerScale;
-
-        // Point flat toward the portal.
-        Vector3 dir = _target.position - _arrowTr.position; dir.y = 0f;
-        if (dir.sqrMagnitude > 0.0001f)
-            _arrowTr.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
-    }
-
     private void RetireArrow()
     {
         _retired = true;
         if (_arrow != null) Destroy(_arrow);
         _arrow = null;
         if (_arrowMat != null) Destroy(_arrowMat);
-        Debug.Log("[PortalGuide] Player reached the portal — arrow retired.");
     }
 
     private void OnDestroy()
