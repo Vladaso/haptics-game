@@ -141,9 +141,15 @@ public class PlayerMovement : NetworkBehaviour
         HandleMovement();
     }
 
+    // True while a menu/dialog/map overlay is open. We block player *input* (look,
+    // WASD, jump) rather than freezing Time.timeScale — in multiplayer the world keeps
+    // running, so gravity must keep applying or a mid-jump pause leaves you stuck in the air.
+    private static bool InputBlocked =>
+        InGameMenuController.IsMenuOpen || QuestMenuController.IsOpen || DialogController.IsOpen || WorldMap.IsOpen;
+
     private void HandleLook()
     {
-        if (InGameMenuController.IsMenuOpen || QuestMenuController.IsOpen || DialogController.IsOpen || WorldMap.IsOpen) return;
+        if (InputBlocked) return;
 
         Vector2 look = lookAction.ReadValue<Vector2>();
         if (look.sqrMagnitude <= 0f) return;
@@ -177,11 +183,15 @@ public class PlayerMovement : NetworkBehaviour
                 footsteps.PlayLand();
         }
 
-        Vector2 input = moveAction.ReadValue<Vector2>();
+        // While an overlay is open we ignore movement/jump input but still run gravity
+        // and controller.Move below, so the player keeps falling and lands normally.
+        bool blocked = InputBlocked;
+
+        Vector2 input = blocked ? Vector2.zero : moveAction.ReadValue<Vector2>();
         Vector3 wish = transform.right * input.x + transform.forward * input.y;
         if (wish.sqrMagnitude > 1f) wish.Normalize();
 
-        float targetSpeed = sprintAction.IsPressed() ? sprintSpeed : walkSpeed;
+        float targetSpeed = (!blocked && sprintAction.IsPressed()) ? sprintSpeed : walkSpeed;
         float control = isGrounded ? 1f : airControl;
         Vector3 planar = wish * targetSpeed * control;
 
@@ -190,7 +200,7 @@ public class PlayerMovement : NetworkBehaviour
         bool canJump = (Time.time - lastGroundedTime) <= coyoteTime;
 
         bool jumpedThisFrame = false;
-        if (canJump && jumpAction.WasPressedThisFrame())
+        if (!blocked && canJump && jumpAction.WasPressedThisFrame())
         {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
             jumpedThisFrame = true;
