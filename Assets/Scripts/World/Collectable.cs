@@ -38,7 +38,10 @@ public class Collectable : MonoBehaviour, IInteractable
         }
     }
 
-    private void OnEnable()  => Interactables.Register(this);
+    private void OnEnable()  {
+ 
+        Interactables.Register(this);
+        }
     private void OnDisable() => Interactables.Unregister(this);
 
     public void Interact(Transform interactor)

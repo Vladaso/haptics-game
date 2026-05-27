@@ -121,7 +121,8 @@ public class QuestManager : MonoBehaviour
     private bool CompleteLocal(Quest quest)
     {
         if (GetStatus(quest) == QuestStatus.Completed) return false;
-
+        OutlineQuestItem outlineQuestItem = GameObject.Find("OutlineQuestScript").GetComponent<OutlineQuestItem>();
+        outlineQuestItem.RemoveOutlineObjects(quest);
         _states[quest]   = QuestStatus.Completed;
         _progress[quest] = GetTarget(quest);
         Debug.Log($"[QuestManager] Completed: {quest.title}");

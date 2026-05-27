@@ -5,6 +5,7 @@ public class DialogController : MonoBehaviour
 {
     public static DialogController Instance { get; private set; }
     public static bool IsOpen { get; private set; }
+    public OutlineQuestItem outlineQuestItem;
 
     private UIDocument _document;
     private VisualElement _root;
@@ -34,6 +35,7 @@ public class DialogController : MonoBehaviour
 
     private void Awake()
     {
+        outlineQuestItem = GameObject.Find("OutlineQuestScript").GetComponent<OutlineQuestItem>();
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
 
@@ -163,9 +165,12 @@ public class DialogController : MonoBehaviour
         {
             case DialogActionType.GiveQuest:
                 QuestManager.Instance?.StartQuest(choice.actionQuest);
+                outlineQuestItem.OutlineObjects(choice.actionQuest);
                 break;
             case DialogActionType.CompleteQuest:
                 QuestManager.Instance?.CompleteQuest(choice.actionQuest);
+                
+                Debug.Log($"[DialogController] Quest '{choice.actionQuest?.title}' marked as complete by dialog choice.");
                 break;
             case DialogActionType.EndDialog:
                 Close();
