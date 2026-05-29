@@ -126,6 +126,17 @@ public sealed class ResonanceMaterialProfile
                     0.65f,
                     0.18f,
                     1.25f);
+            case ResonanceMaterialKind.FishSchool:
+                return new ResonanceMaterialProfile(
+                    kind,
+                    ResonanceWaveformType.Heartbeat,
+                    "Fish School",
+                    "Mobile biological signature with surface displacement.",
+                    new Color(0.45f, 1f, 0.78f),
+                    19f,
+                    0.16f,
+                    0.10f,
+                    0.80f);
             default:
                 return Get(ResonanceMaterialKind.StableStone);
         }

@@ -1,5 +1,6 @@
 using FishNet;
 using FishNet.Broadcast;
+using FishNet.Connection;
 using FishNet.Transporting;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -35,7 +36,19 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     private float lastKnownSunIntensity = 1f;
     private Color lastKnownSunColor = Color.white;
     private float nextRainHapticTime;
+    [SerializeField] private bool autoWeatherCycle = false;
+    [SerializeField] private float autoWeatherCycleMinutes = 2f;
+    private float nextAutoWeatherTime;
+    private static readonly EcosystemWeatherState[] WeatherCycle =
+    {
+        EcosystemWeatherState.Clear,
+        EcosystemWeatherState.Mist,
+        EcosystemWeatherState.MistRain,
+        EcosystemWeatherState.Rain,
+        EcosystemWeatherState.Storm,
+    };
     private bool headless;
+    private bool isNetworked;
 
     // A dedicated/headless server has no graphics device and strips all shaders
     // (Dedicated Server Optimizations). Building the cosmetic weather rig there
@@ -49,11 +62,19 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     {
         if (IsHeadless())
             return;
+        if (!IsGameplayScene())
+            return;
         if (FindObjectsByType<EcosystemWeatherController>(FindObjectsSortMode.None).Length > 0)
             return;
 
         GameObject go = new GameObject("Ecosystem Weather Controller");
         go.AddComponent<EcosystemWeatherController>();
+    }
+
+    private static bool IsGameplayScene()
+    {
+        string name = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        return string.IsNullOrEmpty(name) || name.ToLowerInvariant().Contains("main");
     }
 
     public static EcosystemWeatherController Ensure()
@@ -69,8 +90,17 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     private void Awake()
     {
         headless = IsHeadless();
-        if (InstanceFinder.ClientManager != null)
+        isNetworked = InstanceFinder.NetworkManager != null;
+        nextAutoWeatherTime = Time.time + autoWeatherCycleMinutes * 60f;
+        if (isNetworked)
+        {
             InstanceFinder.ClientManager.RegisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
+            if (InstanceFinder.ServerManager != null)
+            {
+                InstanceFinder.ServerManager.OnRemoteConnectionState += OnRemoteConnectionState;
+                InstanceFinder.ServerManager.RegisterBroadcast<WeatherRequestBroadcast>(OnWeatherRequest, false);
+            }
+        }
 
         // On a headless server there is no rendering, audio or input to drive.
         // Keep the broadcast registration above so the object is still a valid
@@ -89,8 +119,16 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (InstanceFinder.ClientManager != null)
-            InstanceFinder.ClientManager.UnregisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
+        if (isNetworked)
+        {
+            if (InstanceFinder.ClientManager != null)
+                InstanceFinder.ClientManager.UnregisterBroadcast<WeatherBroadcast>(OnWeatherBroadcast);
+            if (InstanceFinder.ServerManager != null)
+            {
+                InstanceFinder.ServerManager.OnRemoteConnectionState -= OnRemoteConnectionState;
+                InstanceFinder.ServerManager.UnregisterBroadcast<WeatherRequestBroadcast>(OnWeatherRequest);
+            }
+        }
 
         if (headless)
             return;
@@ -102,21 +140,39 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 
     private void Update()
     {
+        // Auto-cycle runs on server even when headless — state change + broadcast both work without graphics.
+        bool canControlWeather = !isNetworked || InstanceFinder.IsServerStarted;
+        if (autoWeatherCycle && canControlWeather && Time.time >= nextAutoWeatherTime)
+        {
+            nextAutoWeatherTime = Time.time + autoWeatherCycleMinutes * 60f;
+            SetWeather(NextWeatherInCycle(state));
+        }
+
         if (headless)
             return;
 
         Keyboard keyboard = Keyboard.current;
-        bool canControlWeather = InstanceFinder.NetworkManager == null || InstanceFinder.IsServerStarted;
-        if (keyboard != null && canControlWeather)
+        if (keyboard != null)
         {
-            if (keyboard.digit7Key.wasPressedThisFrame)
-                SetWeather(EcosystemWeatherState.Clear);
-            if (keyboard.digit8Key.wasPressedThisFrame)
-                SetWeather(EcosystemWeatherState.MistRain);
-            if (keyboard.digit9Key.wasPressedThisFrame)
-                SetWeather(EcosystemWeatherState.Rain);
-            if (keyboard.digit0Key.wasPressedThisFrame)
-                SetWeather(EcosystemWeatherState.Storm);
+            if (canControlWeather)
+            {
+                if (keyboard.digit7Key.wasPressedThisFrame) SetWeather(EcosystemWeatherState.Clear);
+                if (keyboard.digit8Key.wasPressedThisFrame) SetWeather(EcosystemWeatherState.MistRain);
+                if (keyboard.digit9Key.wasPressedThisFrame) SetWeather(EcosystemWeatherState.Rain);
+                if (keyboard.digit0Key.wasPressedThisFrame) SetWeather(EcosystemWeatherState.Storm);
+            }
+            else if (isNetworked)
+            {
+                // Client: forward weather request to server via broadcast — server will re-broadcast to all.
+                if (keyboard.digit7Key.wasPressedThisFrame)
+                    InstanceFinder.ClientManager.Broadcast(new WeatherRequestBroadcast { State = EcosystemWeatherState.Clear });
+                if (keyboard.digit8Key.wasPressedThisFrame)
+                    InstanceFinder.ClientManager.Broadcast(new WeatherRequestBroadcast { State = EcosystemWeatherState.MistRain });
+                if (keyboard.digit9Key.wasPressedThisFrame)
+                    InstanceFinder.ClientManager.Broadcast(new WeatherRequestBroadcast { State = EcosystemWeatherState.Rain });
+                if (keyboard.digit0Key.wasPressedThisFrame)
+                    InstanceFinder.ClientManager.Broadcast(new WeatherRequestBroadcast { State = EcosystemWeatherState.Storm });
+            }
         }
 
         followCamera = Camera.main != null ? Camera.main.transform : followCamera;
@@ -155,7 +211,7 @@ public sealed class EcosystemWeatherController : MonoBehaviour
     public void SetWeather(EcosystemWeatherState next)
     {
         state = next;
-        if (InstanceFinder.IsServerStarted)
+        if (isNetworked && InstanceFinder.IsServerStarted)
             InstanceFinder.ServerManager.Broadcast(new WeatherBroadcast { State = next });
         targetIntensity = next == EcosystemWeatherState.Clear ? 0f
             : next == EcosystemWeatherState.Mist ? 0.55f
@@ -417,15 +473,44 @@ public sealed class EcosystemWeatherController : MonoBehaviour
 #endif
     }
 
+    private void OnRemoteConnectionState(NetworkConnection conn, RemoteConnectionStateArgs args)
+    {
+        if (args.ConnectionState != RemoteConnectionState.Started || !InstanceFinder.IsServerStarted)
+            return;
+        InstanceFinder.ServerManager.Broadcast(conn, new WeatherBroadcast { State = state });
+    }
+
     private void OnWeatherBroadcast(WeatherBroadcast msg, Channel channel)
     {
         if (InstanceFinder.IsServerStarted)
             return;
         SetWeather(msg.State);
     }
+
+    private void OnWeatherRequest(NetworkConnection conn, WeatherRequestBroadcast msg, Channel channel)
+    {
+        if (!InstanceFinder.IsServerStarted)
+            return;
+        SetWeather(msg.State);
+    }
+
+    private static EcosystemWeatherState NextWeatherInCycle(EcosystemWeatherState current)
+    {
+        for (int i = 0; i < WeatherCycle.Length; i++)
+        {
+            if (WeatherCycle[i] == current)
+                return WeatherCycle[(i + 1) % WeatherCycle.Length];
+        }
+        return WeatherCycle[0];
+    }
 }
 
 public struct WeatherBroadcast : IBroadcast
+{
+    public EcosystemWeatherState State;
+}
+
+public struct WeatherRequestBroadcast : IBroadcast
 {
     public EcosystemWeatherState State;
 }

@@ -55,7 +55,11 @@ public static class ResonanceScanSimulator
         }
 
         if (bestSource == null)
-            return ResonanceScanResult.NoSignal();
+        {
+            ResonanceScanResult empty = ResonanceScanResult.NoSignal();
+            empty.BiologicalReturns = ScanBiological(scanOrigin, scanForward, scanRadius, focusAngleDegrees, mode);
+            return empty;
+        }
 
         ResonanceMaterialProfile profile = bestSource.Profile;
         float distancePenalty = Mathf.Clamp01(bestDistance / scanRadius) * 0.26f;
@@ -65,7 +69,7 @@ public static class ResonanceScanSimulator
         float[] waveform = GenerateWaveform(profile, confidence, bestDistance);
         ResonanceHapticSignal[] haptics = GenerateHapticSignals(profile, confidence, bestDirection, playerTransform);
 
-        return new ResonanceScanResult(
+        ResonanceScanResult result = new ResonanceScanResult(
             bestSource,
             profile,
             bestDistance,
@@ -74,6 +78,47 @@ public static class ResonanceScanSimulator
             bestDirection,
             waveform,
             haptics);
+        result.BiologicalReturns = ScanBiological(scanOrigin, scanForward, scanRadius, focusAngleDegrees, mode);
+        return result;
+    }
+
+    private static BiologicalReturn[] ScanBiological(
+        Vector3 origin, Vector3 forward, float radius, float focusDeg, ResonanceScanMode mode)
+    {
+        var results = new System.Collections.Generic.List<BiologicalReturn>();
+        Vector3 flatFwd = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
+        if (flatFwd.sqrMagnitude < 0.01f) flatFwd = Vector3.forward;
+
+        foreach (AnimalAgent agent in AnimalAgent.All)
+        {
+            if (agent == null) continue;
+            float dist = Vector3.Distance(origin, agent.transform.position);
+            if (dist > radius) continue;
+
+            Vector3 offset = agent.transform.position - origin;
+            offset.y = 0f;
+            float angle = offset.sqrMagnitude > 0.01f
+                ? Vector3.Angle(flatFwd, offset.normalized) : 0f;
+            float focus = mode == ResonanceScanMode.Depth
+                ? 0.8f
+                : Mathf.InverseLerp(focusDeg, 0f, angle);
+            if (focus < 0.05f && mode != ResonanceScanMode.Depth) continue;
+
+            float proximity   = 1f - Mathf.Clamp01(dist / radius);
+            float confidence  = Mathf.Clamp01(focus * proximity * 0.9f + 0.1f);
+
+            results.Add(new BiologicalReturn(
+                BiologicalReturn.SpeciesName(agent.Role),
+                agent.SyncBehavior,
+                agent.SyncFear,
+                agent.SyncHunger,
+                dist,
+                confidence));
+        }
+
+        // Sort closest first
+        results.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        return results.ToArray();
     }
 
     public static float[] CreateFlatWaveform()

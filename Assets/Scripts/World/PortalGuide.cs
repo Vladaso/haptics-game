@@ -76,6 +76,16 @@ public class PortalGuide : MonoBehaviour
         if (requiredQuests == null || requiredQuests.Length == 0)
             requiredQuests = GatherQuestsFromNpcs();
 
+        // If a runtime scanner-survey quest exists, append it so completing the
+        // scanner objective contributes to opening the portal.
+        if (ResonanceSurveyQuest.CurrentQuest != null)
+        {
+            var list = new List<Quest>(requiredQuests ?? System.Array.Empty<Quest>());
+            if (!list.Contains(ResonanceSurveyQuest.CurrentQuest))
+                list.Add(ResonanceSurveyQuest.CurrentQuest);
+            requiredQuests = list.ToArray();
+        }
+
         Debug.Log($"[PortalGuide] Ready. Portal: {(_target != null ? _target.name : "NOT FOUND")}, " +
                   $"required quests: {(requiredQuests != null ? requiredQuests.Length : 0)}.");
 
@@ -146,6 +156,16 @@ public class PortalGuide : MonoBehaviour
     private void Update()
     {
         if (_ending) return;
+
+        // The scanner-survey quest may be created after PortalGuide.Start() ran.
+        // Re-check membership once per frame (cheap, one quest).
+        if (ResonanceSurveyQuest.CurrentQuest != null
+            && (requiredQuests == null || System.Array.IndexOf(requiredQuests, ResonanceSurveyQuest.CurrentQuest) < 0))
+        {
+            var list = new List<Quest>(requiredQuests ?? System.Array.Empty<Quest>());
+            list.Add(ResonanceSurveyQuest.CurrentQuest);
+            requiredQuests = list.ToArray();
+        }
 
         // Late joiners (or a missed event) still need the arrow/alert: detect completion here too.
         if (!_triggered && AllComplete())

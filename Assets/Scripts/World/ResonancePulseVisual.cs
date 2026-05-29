@@ -3,44 +3,77 @@ using UnityEngine;
 public class ResonancePulseVisual : MonoBehaviour
 {
     private const int Segments = 96;
-    private const int DustSpokeCount = 10;
+    private const int DustSpokeCount = 18;
+    private const int EnergySparkCount = 12;
+    private const int RingCount = 4;
 
-    private LineRenderer compressionRing;
+    private LineRenderer[] rings;
     private LineRenderer impactMarker;
     private LineRenderer[] dustSpokes;
+    private LineRenderer[] energySparks;
+    private Transform[] sparkOrbiters;
     private Material lineMaterial;
     private Material meshMaterial;
     private Transform impactDisc;
     private Transform impactSlug;
+    private Transform skyBeam;
+    private Transform secondaryBeam;
     private Renderer impactDiscRenderer;
     private Renderer impactSlugRenderer;
+    private Renderer skyBeamRenderer;
+    private Renderer secondaryBeamRenderer;
     private Vector3 origin;
     private Color color;
     private float maxRadius;
     private float duration;
     private float elapsed;
+    private float spinOffset;
 
     public void Play(Vector3 pulseOrigin, float radius, Color signalColor, float lifetime)
     {
         origin = pulseOrigin + Vector3.up * 0.08f;
-        maxRadius = Mathf.Clamp(radius, 0.8f, 2.4f);
+        maxRadius = Mathf.Clamp(radius, 0.8f, 4.2f);
         color = signalColor;
         duration = Mathf.Max(0.1f, lifetime);
+        spinOffset = Random.value * Mathf.PI * 2f;
 
         lineMaterial = new Material(FindLineShader());
         meshMaterial = CreateMeshMaterial(signalColor);
 
-        compressionRing = CreateLine("Local Compression Ring", true, 0.045f);
-        compressionRing.positionCount = Segments;
+        // Multiple concentric rings expanding at staggered rates for layered shockwave look.
+        rings = new LineRenderer[RingCount];
+        for (int i = 0; i < RingCount; i++)
+        {
+            float width = i == 0 ? 0.07f : (i == 1 ? 0.045f : 0.028f);
+            rings[i] = CreateLine($"Shockwave Ring {i + 1}", true, width);
+            rings[i].positionCount = Segments;
+        }
 
-        impactMarker = CreateLine("Impact Source Stem", false, 0.06f);
+        impactMarker = CreateLine("Impact Source Stem", false, 0.09f);
         impactMarker.positionCount = 2;
 
         dustSpokes = new LineRenderer[DustSpokeCount];
         for (int i = 0; i < dustSpokes.Length; i++)
         {
-            dustSpokes[i] = CreateLine($"Short Dust Ray {i + 1}", false, 0.026f);
+            dustSpokes[i] = CreateLine($"Energy Spoke {i + 1}", false, 0.028f);
             dustSpokes[i].positionCount = 2;
+        }
+
+        // Bright energy sparks that radiate outward fast — gives the pulse a "snap" feel.
+        energySparks = new LineRenderer[EnergySparkCount];
+        sparkOrbiters = new Transform[EnergySparkCount];
+        for (int i = 0; i < energySparks.Length; i++)
+        {
+            energySparks[i] = CreateLine($"Energy Spark {i + 1}", false, 0.038f);
+            energySparks[i].positionCount = 2;
+
+            GameObject orbiter = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            orbiter.name = $"Spark Pip {i + 1}";
+            orbiter.transform.SetParent(transform, false);
+            orbiter.transform.localScale = new Vector3(0.08f, 0.08f, 0.08f);
+            orbiter.GetComponent<Renderer>().material = meshMaterial;
+            Destroy(orbiter.GetComponent<Collider>());
+            sparkOrbiters[i] = orbiter.transform;
         }
 
         CreateImpactMeshes();
@@ -83,37 +116,90 @@ public class ResonancePulseVisual : MonoBehaviour
 
     private void UpdateVisuals(float t)
     {
-        float ringRadius = Mathf.SmoothStep(0.22f, maxRadius, Mathf.Clamp01(t * 1.25f));
-        float ringAlpha = Mathf.Clamp01(1f - t * 1.4f) * 0.5f;
-        UpdateRing(compressionRing, ringRadius, ringAlpha);
+        // Concentric rings at staggered phases — produces a layered shockwave.
+        for (int i = 0; i < rings.Length; i++)
+        {
+            float phase = i / (float)rings.Length * 0.35f;
+            float ringT = Mathf.Clamp01((t - phase) / Mathf.Max(0.01f, 1f - phase));
+            float ringRadius = Mathf.SmoothStep(0.18f, maxRadius * (1f + i * 0.12f), Mathf.Clamp01(ringT * 1.3f));
+            float ringAlpha = Mathf.Clamp01(1f - ringT * 1.5f) * (i == 0 ? 0.85f : 0.45f);
+            UpdateRing(rings[i], ringRadius, ringAlpha);
+        }
 
-        float markerAlpha = Mathf.Clamp01(1f - t * 2f);
+        // Impact stem rises and shrinks
+        float markerAlpha = Mathf.Clamp01(1f - t * 1.8f);
         impactMarker.SetPosition(0, origin + Vector3.up * 0.04f);
-        impactMarker.SetPosition(1, origin + Vector3.up * Mathf.Lerp(1.05f, 0.2f, Mathf.Clamp01(t * 1.5f)));
+        impactMarker.SetPosition(1, origin + Vector3.up * Mathf.Lerp(1.4f, 0.3f, Mathf.Clamp01(t * 1.5f)));
         ApplyColor(impactMarker, markerAlpha);
 
-        float dustLength = Mathf.Lerp(0.25f, 1.25f, Mathf.Clamp01(t * 1.6f));
-        float dustAlpha = Mathf.Clamp01(1f - t * 1.7f) * 0.34f;
+        // Radiating energy spokes
+        float dustLength = Mathf.Lerp(0.25f, maxRadius * 1.1f, Mathf.Clamp01(t * 1.4f));
+        float dustAlpha = Mathf.Clamp01(1f - t * 1.5f) * 0.5f;
         for (int i = 0; i < dustSpokes.Length; i++)
         {
-            float angle = (i / (float)dustSpokes.Length) * Mathf.PI * 2f + 0.18f;
+            float angle = (i / (float)dustSpokes.Length) * Mathf.PI * 2f + 0.18f + spinOffset * 0.3f;
             Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
             dustSpokes[i].SetPosition(0, origin + direction * 0.12f);
             dustSpokes[i].SetPosition(1, origin + direction * dustLength);
             ApplyColor(dustSpokes[i], dustAlpha);
         }
 
+        // Energy sparks: bright pips that fly outward fast in the first half of the pulse
+        float sparkT = Mathf.Clamp01(t * 1.8f);
+        float sparkRadius = Mathf.Lerp(0.18f, maxRadius * 1.35f, sparkT);
+        float sparkAlpha = Mathf.Clamp01(1f - t * 1.3f);
+        for (int i = 0; i < energySparks.Length; i++)
+        {
+            float angle = (i / (float)energySparks.Length) * Mathf.PI * 2f + spinOffset + t * 1.4f;
+            float arc = Mathf.Sin(t * Mathf.PI * 2f + i * 0.5f) * 0.15f;
+            Vector3 dir = new Vector3(Mathf.Cos(angle + arc), 0f, Mathf.Sin(angle + arc));
+            float pipHeight = Mathf.Lerp(0.35f, 0.06f, sparkT);
+            Vector3 pipPos = origin + dir * sparkRadius + Vector3.up * pipHeight;
+            energySparks[i].SetPosition(0, origin + dir * 0.2f + Vector3.up * 0.05f);
+            energySparks[i].SetPosition(1, pipPos);
+            ApplyColor(energySparks[i], sparkAlpha * 0.85f);
+
+            if (sparkOrbiters[i] != null)
+            {
+                sparkOrbiters[i].position = pipPos;
+                float pipScale = Mathf.Lerp(0.14f, 0.04f, sparkT);
+                sparkOrbiters[i].localScale = new Vector3(pipScale, pipScale, pipScale);
+                Renderer rr = sparkOrbiters[i].GetComponent<Renderer>();
+                if (rr != null) ApplyMeshColor(rr, sparkAlpha);
+            }
+        }
+
         if (impactDisc != null)
         {
-            float discRadius = Mathf.Lerp(0.28f, 1.15f, Mathf.Clamp01(t * 1.4f));
+            float discRadius = Mathf.Lerp(0.32f, maxRadius * 0.95f, Mathf.Clamp01(t * 1.2f));
             impactDisc.localScale = new Vector3(discRadius, 0.012f, discRadius);
         }
 
         if (impactSlug != null)
         {
-            float slugHeight = Mathf.Lerp(0.42f, 0.08f, Mathf.Clamp01(t * 1.7f));
-            impactSlug.position = origin + Vector3.up * Mathf.Lerp(0.34f, 0.11f, Mathf.Clamp01(t * 1.5f));
-            impactSlug.localScale = new Vector3(0.18f, slugHeight, 0.18f);
+            float slugHeight = Mathf.Lerp(0.5f, 0.08f, Mathf.Clamp01(t * 1.6f));
+            impactSlug.position = origin + Vector3.up * Mathf.Lerp(0.4f, 0.12f, Mathf.Clamp01(t * 1.5f));
+            impactSlug.localScale = new Vector3(0.22f, slugHeight, 0.22f);
+        }
+
+        // Tall primary sky pillar — biggest visual change, visible from far away
+        if (skyBeam != null)
+        {
+            float beamHeight = Mathf.Lerp(0.4f, 2.8f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 1.3f)));
+            float beamWidth = Mathf.Lerp(0.18f, 0.04f, Mathf.Clamp01(t * 1.4f));
+            skyBeam.position = origin + Vector3.up * (beamHeight * 0.5f);
+            skyBeam.localScale = new Vector3(beamWidth, beamHeight * 0.5f, beamWidth);
+            ApplyMeshColor(skyBeamRenderer, Mathf.Clamp01(1f - t * 1.4f));
+        }
+
+        // Faint outer sky pillar for halo effect
+        if (secondaryBeam != null)
+        {
+            float beamHeight = Mathf.Lerp(0.6f, 2.4f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 0.9f)));
+            float beamWidth = Mathf.Lerp(0.42f, 0.16f, Mathf.Clamp01(t * 1.1f));
+            secondaryBeam.position = origin + Vector3.up * (beamHeight * 0.5f);
+            secondaryBeam.localScale = new Vector3(beamWidth, beamHeight * 0.5f, beamWidth);
+            ApplyMeshColor(secondaryBeamRenderer, Mathf.Clamp01(0.45f - t * 0.7f));
         }
 
         float meshPulse = Mathf.Clamp01(1f - t * 1.35f);
@@ -156,12 +242,32 @@ public class ResonancePulseVisual : MonoBehaviour
         GameObject slug = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         slug.name = "Seismic Impact Source Marker";
         slug.transform.SetParent(transform, false);
-        slug.transform.position = origin + Vector3.up * 0.34f;
-        slug.transform.localScale = new Vector3(0.18f, 0.42f, 0.18f);
+        slug.transform.position = origin + Vector3.up * 0.4f;
+        slug.transform.localScale = new Vector3(0.22f, 0.5f, 0.22f);
         impactSlug = slug.transform;
         impactSlugRenderer = slug.GetComponent<Renderer>();
         impactSlugRenderer.material = meshMaterial;
         Destroy(slug.GetComponent<Collider>());
+
+        GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        beam.name = "Vertical Impulse Pillar";
+        beam.transform.SetParent(transform, false);
+        beam.transform.position = origin + Vector3.up * 0.4f;
+        beam.transform.localScale = new Vector3(0.18f, 0.2f, 0.18f);
+        skyBeam = beam.transform;
+        skyBeamRenderer = beam.GetComponent<Renderer>();
+        skyBeamRenderer.material = meshMaterial;
+        Destroy(beam.GetComponent<Collider>());
+
+        GameObject halo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        halo.name = "Sky Halo Pillar";
+        halo.transform.SetParent(transform, false);
+        halo.transform.position = origin + Vector3.up * 0.6f;
+        halo.transform.localScale = new Vector3(0.42f, 0.3f, 0.42f);
+        secondaryBeam = halo.transform;
+        secondaryBeamRenderer = halo.GetComponent<Renderer>();
+        secondaryBeamRenderer.material = meshMaterial;
+        Destroy(halo.GetComponent<Collider>());
     }
 
     private void ApplyMeshColor(Renderer targetRenderer, float intensity)
@@ -172,7 +278,7 @@ public class ResonancePulseVisual : MonoBehaviour
         Color visible = Color.Lerp(color * 0.35f, color, Mathf.Clamp01(intensity));
         targetRenderer.material.color = visible;
         targetRenderer.material.SetColor("_BaseColor", visible);
-        targetRenderer.material.SetColor("_EmissionColor", color * Mathf.Max(0.02f, intensity));
+        targetRenderer.material.SetColor("_EmissionColor", color * Mathf.Max(0.02f, intensity * 1.8f));
     }
 
     private static Material CreateMeshMaterial(Color signalColor)
@@ -185,7 +291,7 @@ public class ResonancePulseVisual : MonoBehaviour
         result.color = signalColor;
         result.SetColor("_BaseColor", signalColor);
         result.EnableKeyword("_EMISSION");
-        result.SetColor("_EmissionColor", signalColor * 0.9f);
+        result.SetColor("_EmissionColor", signalColor * 1.2f);
         return result;
     }
 

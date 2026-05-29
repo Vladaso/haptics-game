@@ -6,5 +6,6 @@ public enum ResonanceMaterialKind
     LivingRoot,
     RichCrystal,
     WaterPocket,
-    UnstableRift
+    UnstableRift,
+    FishSchool
 }

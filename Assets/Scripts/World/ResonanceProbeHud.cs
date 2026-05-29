@@ -119,10 +119,15 @@ public class ResonanceProbeHud : MonoBehaviour
 
         ApplyContext(mode, inventory, objective, hint, survey, classification);
 
+        string bio = result != null ? FormatBiologicalReturns(result.BiologicalReturns) : string.Empty;
+
         if (result == null || !result.HasHit)
         {
             resultText.text = "No coherent return";
-            diagnosticText.text = string.IsNullOrEmpty(recommendation) ? "The pulse dissipated without a stable echo." : recommendation;
+            string noSig = string.IsNullOrEmpty(recommendation)
+                ? "The pulse dissipated without a stable echo."
+                : recommendation;
+            diagnosticText.text = string.IsNullOrEmpty(bio) ? noSig : $"{noSig}\n{bio}";
             waveform.SetSamples(ResonanceScanSimulator.CreateFlatWaveform(), new Color(0.55f, 0.7f, 0.85f, 0.7f));
             return;
         }
@@ -132,8 +137,39 @@ public class ResonanceProbeHud : MonoBehaviour
             assayText = $"  |  assay {result.Source.CoherentScanCount}/{result.Source.ScansRequiredToRecover}";
 
         resultText.text = $"{result.Profile.DisplayName}  |  confidence {result.Confidence * 100f:0}%  |  first break {result.EchoDelaySeconds:0.00}s  |  offset {result.DistanceMeters:0.0}m{assayText}";
-        diagnosticText.text = $"{ModeResultPrefix(mode)} {result.Profile.DiagnosticText} {recommendation}";
+
+        string diagBase = $"{ModeResultPrefix(mode)} {result.Profile.DiagnosticText}";
+        diagnosticText.text = string.IsNullOrEmpty(bio)
+            ? $"{diagBase} {recommendation}"
+            : $"{diagBase}\n{bio}";
+
         waveform.SetSamples(result.Waveform, result.Profile.SignalColor);
+    }
+
+    private static string FormatBiologicalReturns(BiologicalReturn[] bio)
+    {
+        if (bio == null || bio.Length == 0) return string.Empty;
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<color=#7fff9a>BIOLOGICAL:</color>");
+        int shown = System.Math.Min(bio.Length, 3); // cap at 3 lines
+        for (int i = 0; i < shown; i++)
+        {
+            BiologicalReturn b = bio[i];
+            string fearBar    = DriveBar(b.Fear);
+            string hungerBar  = DriveBar(b.Hunger);
+            sb.Append($"\n  {b.Species} ({b.Behavior}) "
+                    + $"Fear {fearBar} {b.Fear:0.00}  "
+                    + $"Hunger {hungerBar} {b.Hunger:0.00}  "
+                    + $"@ {b.Distance:0.0}m");
+        }
+        if (bio.Length > shown) sb.Append($"\n  +{bio.Length - shown} more");
+        return sb.ToString();
+    }
+
+    private static string DriveBar(float v)
+    {
+        int filled = Mathf.RoundToInt(v * 5f);
+        return new string('▓', filled) + new string('░', 5 - filled);
     }
 
     private void Build()

@@ -1,7 +1,10 @@
 using System.Collections;
+using FishNet;
+using FishNet.Object;
+using FishNet.Object.Synchronizing;
 using UnityEngine;
 
-public class ResonanceSource : MonoBehaviour
+public class ResonanceSource : NetworkBehaviour
 {
     [SerializeField] private ResonanceMaterialKind materialKind = ResonanceMaterialKind.StableStone;
     [SerializeField] private string displayNameOverride;
@@ -14,8 +17,8 @@ public class ResonanceSource : MonoBehaviour
     private Renderer[] renderers;
     private MaterialPropertyBlock propertyBlock;
     private Coroutine flashRoutine;
-    private bool hasBeenRevealed;
-    private bool recovered;
+    private readonly SyncVar<bool> _revealed = new();
+    private readonly SyncVar<bool> _recovered = new();
     private int coherentScanCount;
 
     public ResonanceMaterialKind MaterialKind => materialKind;
@@ -23,8 +26,8 @@ public class ResonanceSource : MonoBehaviour
     public float ResponseStrength => Mathf.Max(0.05f, responseStrength);
     public string DisplayName => string.IsNullOrWhiteSpace(displayNameOverride) ? Profile.DisplayName : displayNameOverride;
     public bool Recoverable => recoverable;
-    public bool Recovered => recovered;
-    public bool Revealed => !startHidden || hasBeenRevealed;
+    public bool Recovered => _recovered.Value;
+    public bool Revealed => !startHidden || _revealed.Value;
     public int CoherentScanCount => coherentScanCount;
     public int ScansRequiredToRecover => Mathf.Max(1, scansRequiredToRecover);
 
@@ -35,6 +38,38 @@ public class ResonanceSource : MonoBehaviour
 
         if (startHidden)
             SetRenderersVisible(false);
+
+        _revealed.OnChange += OnRevealedChanged;
+        _recovered.OnChange += OnRecoveredChanged;
+    }
+
+    public override void OnStartClient()
+    {
+        base.OnStartClient();
+        if (_revealed.Value && startHidden)
+            SetRenderersVisible(true);
+        if (_recovered.Value)
+            ApplyRecoveredVisuals();
+    }
+
+    private void OnRevealedChanged(bool prev, bool next, bool asServer)
+    {
+        if (next && startHidden)
+            SetRenderersVisible(true);
+    }
+
+    private void OnRecoveredChanged(bool prev, bool next, bool asServer)
+    {
+        if (next)
+            ApplyRecoveredVisuals();
+    }
+
+    private void ApplyRecoveredVisuals()
+    {
+        SetRenderersVisible(false);
+        Collider[] cols = GetComponentsInChildren<Collider>();
+        for (int i = 0; i < cols.Length; i++)
+            cols[i].enabled = false;
     }
 
     public void Configure(
@@ -63,14 +98,12 @@ public class ResonanceSource : MonoBehaviour
 
     public void NotifyScanned(ResonanceScanResult result, ResonanceScanMode mode = ResonanceScanMode.Pulse)
     {
-        if (recovered)
+        if (_recovered.Value)
             return;
 
-        if (startHidden && revealPermanentlyOnScan && (mode == ResonanceScanMode.Depth || (result != null && result.Confidence >= 0.82f)))
-        {
-            hasBeenRevealed = true;
-            SetRenderersVisible(true);
-        }
+        bool isAuthority = NetworkObject == null || !IsSpawned || IsServerInitialized;
+        if (isAuthority && startHidden && revealPermanentlyOnScan && (mode == ResonanceScanMode.Depth || (result != null && result.Confidence >= 0.82f)))
+            _revealed.Value = true;
 
         bool coherentAssay = mode == ResonanceScanMode.Assay && result != null && result.Confidence >= 0.62f;
         bool coherentDepthReveal = startHidden && mode == ResonanceScanMode.Depth && result != null && result.Confidence >= 0.62f;
@@ -86,7 +119,7 @@ public class ResonanceSource : MonoBehaviour
 
     public bool CanRecover()
     {
-        return recoverable && !recovered && Revealed && coherentScanCount >= ScansRequiredToRecover;
+        return recoverable && !_recovered.Value && Revealed && coherentScanCount >= ScansRequiredToRecover;
     }
 
     public bool TryRecover()
@@ -94,19 +127,20 @@ public class ResonanceSource : MonoBehaviour
         if (!CanRecover())
             return false;
 
-        recovered = true;
-        ResonanceSurveyInventory.Recover(materialKind);
-        SetRenderersVisible(false);
-        Collider[] colliders = GetComponentsInChildren<Collider>();
-        for (int i = 0; i < colliders.Length; i++)
-            colliders[i].enabled = false;
+        bool isAuthority = NetworkObject == null || !IsSpawned || IsServerInitialized;
+        if (!isAuthority)
+            return false;
 
+        _recovered.Value = true;
+        ResonanceSurveyInventory.Recover(materialKind);
+        // Notify the survey quest so this counts as quest progress.
+        ResonanceSurveyQuest.Instance?.OnSampleRecovered();
         return true;
     }
 
     public string InteractionHint()
     {
-        if (!recoverable || recovered)
+        if (!recoverable || _recovered.Value)
             return string.Empty;
 
         if (!Revealed)
@@ -153,7 +187,7 @@ public class ResonanceSource : MonoBehaviour
                 renderer.SetPropertyBlock(null);
         }
 
-        if (startHidden && !hasBeenRevealed)
+        if (startHidden && !_revealed.Value)
             SetRenderersVisible(false);
 
         flashRoutine = null;

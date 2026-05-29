@@ -76,3 +76,8 @@ crashlytics-build.properties
 
 # macOS
 .DS_Store
+
+# Stray ithappy render-pipeline-convert export — Unity occasionally re-extracts
+# this from the embedded package. Real ithappy content lives in Assets/External/.
+/[Aa]ssets/ithappy/
+/[Aa]ssets/ithappy.meta

@@ -35,6 +35,9 @@ public class InGameSlotsController : MonoBehaviour
 
     private void Update()
     {
+        if (_root == null)
+            return;
+
         bool blocked = InGameMenuController.IsMenuOpen
                     || QuestMenuController.IsOpen
                     || GameConnectionMode.HostingWithoutClient;

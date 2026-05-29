@@ -1,3 +1,4 @@
+using FishNet.Object;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -19,6 +20,11 @@ public class ResonanceProbeController : MonoBehaviour
     private float nextScanTime;
     private ResonanceScanMode scanMode = ResonanceScanMode.Pulse;
     private string lastInteractionHint;
+    private int ownerNetObjectId = -1;
+
+    // Set by SetProbeRaised on the local player. World-side beacons read this so they
+    // only appear when the player is actively using the scanner.
+    public static bool IsLocalProbeRaised { get; private set; }
 
     public void Initialize(Camera camera, Transform playerTransform)
     {
@@ -34,9 +40,27 @@ public class ResonanceProbeController : MonoBehaviour
         ResonanceSurveyInventory.Clear();
         ResonanceSurveyMemory.Clear();
         heldProbeVisual = CreateHeldProbeVisual(ownerCamera != null ? ownerCamera.transform : ownerTransform);
+        // Note: a third-person world probe is intentionally NOT created here. Remote
+        // players see this player's probe via RemoteProbeVisual driven by network
+        // broadcasts — creating one locally would double up in the owner's view.
+        CacheOwnerNetObjectId();
         SetProbeRaised(false);
         ResonanceDemoField.EnsureDemoSources(ownerTransform);
+        ResonanceScanNetBridge.EnsureInstance();
         initialized = true;
+    }
+
+    private void CacheOwnerNetObjectId()
+    {
+        Transform t = ownerTransform != null ? ownerTransform : transform;
+        NetworkObject netObj = t.GetComponentInParent<NetworkObject>();
+        ownerNetObjectId = netObj != null ? netObj.ObjectId : -1;
+    }
+
+    private void BroadcastProbeState(bool raised)
+    {
+        if (ownerNetObjectId < 0) return;
+        ResonanceScanNetBridge.SendProbeState(ownerNetObjectId, raised, (int)scanMode);
     }
 
     private void Update()
@@ -115,9 +139,7 @@ public class ResonanceProbeController : MonoBehaviour
 
         ResonanceScanResult result = ResonanceScanSimulator.Scan(origin, forward, ownerTransform, radius, focus, scanMode);
         if (result.HasHit)
-        {
             result.Source.NotifyScanned(result, scanMode);
-        }
 
         ResonanceSurveyMemory.Record(origin, forward, scanMode, result);
         if (pointCloudView != null)
@@ -139,12 +161,16 @@ public class ResonanceProbeController : MonoBehaviour
             ResonanceSurveyMemory.AcquisitionSummary(),
             ResonanceSurveyMemory.ClassificationSummary(),
             ResonanceSurveyMemory.Recommendation);
+
         ResonanceHapticSemantic semantic = result.Profile != null && result.Profile.Kind == ResonanceMaterialKind.UnstableRift
             ? ResonanceHapticSemantic.Rift
             : ResonanceHapticSemantic.ScanReturn;
         ResonanceHapticBridge.EmitSignals(semantic, result.HapticSignals, result.HasHit ? 70 : 35);
         ResonanceFieldStation.NotifyShot(origin, result);
-        CreatePulse(origin, new Color(0.86f, 0.8f, 0.62f), 1.9f);
+
+        Color pulseColor = result.Profile != null ? result.Profile.SignalColor : new Color(0.86f, 0.8f, 0.62f);
+        CreatePulse(origin, pulseColor, 1.9f);
+        ResonanceScanNetBridge.SendScanPulse(origin, pulseColor, 1.9f);
     }
 
     private Vector3 GetGroundPulseOrigin()
@@ -163,8 +189,14 @@ public class ResonanceProbeController : MonoBehaviour
     private void SetProbeRaised(bool raised)
     {
         probeRaised = raised;
+        IsLocalProbeRaised = raised;
         if (heldProbeVisual != null)
             heldProbeVisual.SetActive(raised);
+
+        BroadcastProbeState(raised);
+
+        // Auto-start the survey quest the first time the player raises the probe.
+        if (raised) ResonanceSurveyQuest.Instance?.EnsureStarted();
 
         if (raised && hud == null)
             hud = ResonanceProbeHud.Ensure();
@@ -209,6 +241,8 @@ public class ResonanceProbeController : MonoBehaviour
     private void SetMode(ResonanceScanMode mode)
     {
         scanMode = mode;
+        BroadcastProbeState(probeRaised);
+
         if (hud != null)
             hud.ShowMode(scanMode, ResonanceSurveyInventory.Summary(), CurrentObjectiveText(), lastInteractionHint, ResonanceSurveyMemory.AcquisitionSummary(), ResonanceSurveyMemory.ClassificationSummary());
 
@@ -231,12 +265,9 @@ public class ResonanceProbeController : MonoBehaviour
     {
         switch (scanMode)
         {
-            case ResonanceScanMode.Assay:
-                return 9f;
-            case ResonanceScanMode.Depth:
-                return 16f;
-            default:
-                return Mathf.Max(scanRadius, 18f);
+            case ResonanceScanMode.Assay: return 9f;
+            case ResonanceScanMode.Depth: return 16f;
+            default: return Mathf.Max(scanRadius, 18f);
         }
     }
 
@@ -244,12 +275,9 @@ public class ResonanceProbeController : MonoBehaviour
     {
         switch (scanMode)
         {
-            case ResonanceScanMode.Assay:
-                return 24f;
-            case ResonanceScanMode.Depth:
-                return 180f;
-            default:
-                return scanFocusAngle;
+            case ResonanceScanMode.Assay: return 24f;
+            case ResonanceScanMode.Depth: return 180f;
+            default: return scanFocusAngle;
         }
     }
 
@@ -351,7 +379,6 @@ public class ResonanceProbeController : MonoBehaviour
     {
         if (ResonanceSurveyInventory.HasCoreRepairSet())
             return "Return to the ancient socket and press E to stabilize it.";
-
         return "Recover stable stone, living root, and rich crystal.";
     }
 
@@ -386,15 +413,12 @@ public class ResonanceProbeController : MonoBehaviour
         CreateProbePart(root.transform, PrimitiveType.Cylinder, "Insulated Hammer Handle", new Vector3(0f, -0.11f, 0f), new Vector3(0.032f, 0.43f, 0.032f), Vector3.zero, dark);
         CreateProbePart(root.transform, PrimitiveType.Cube, "Impulse Hammer Head", new Vector3(0f, 0.3f, 0f), new Vector3(0.24f, 0.08f, 0.1f), Vector3.zero, bronze);
         CreateProbePart(root.transform, PrimitiveType.Cube, "Sensor Readout Slab", new Vector3(0f, 0.255f, -0.058f), new Vector3(0.13f, 0.036f, 0.012f), Vector3.zero, glow);
-
         CreateProbePart(root.transform, PrimitiveType.Cylinder, "Left Pulse Capacitor", new Vector3(-0.11f, 0.24f, 0.015f), new Vector3(0.024f, 0.074f, 0.024f), new Vector3(0f, 0f, 90f), conductor);
         CreateProbePart(root.transform, PrimitiveType.Cylinder, "Right Pulse Capacitor", new Vector3(0.11f, 0.24f, 0.015f), new Vector3(0.024f, 0.074f, 0.024f), new Vector3(0f, 0f, 90f), conductor);
-
         CreateProbePart(root.transform, PrimitiveType.Cylinder, "Contact Receiver Plate", new Vector3(0f, 0.39f, 0f), new Vector3(0.105f, 0.012f, 0.105f), Vector3.zero, bronze);
         CreateProbePart(root.transform, PrimitiveType.Cube, "Left Receiver Prong", new Vector3(-0.092f, 0.435f, 0f), new Vector3(0.024f, 0.115f, 0.024f), new Vector3(0f, 0f, -6f), conductor);
         CreateProbePart(root.transform, PrimitiveType.Cube, "Right Receiver Prong", new Vector3(0.092f, 0.435f, 0f), new Vector3(0.024f, 0.115f, 0.024f), new Vector3(0f, 0f, 6f), conductor);
         CreateProbePart(root.transform, PrimitiveType.Sphere, "Resonance Lens", new Vector3(0f, 0.48f, 0f), new Vector3(0.058f, 0.058f, 0.058f), Vector3.zero, glow);
-
         CreateProbePart(root.transform, PrimitiveType.Sphere, "Mode Diode A", new Vector3(-0.045f, 0.31f, -0.057f), new Vector3(0.016f, 0.016f, 0.016f), Vector3.zero, glow);
         CreateProbePart(root.transform, PrimitiveType.Sphere, "Mode Diode B", new Vector3(0f, 0.314f, -0.057f), new Vector3(0.016f, 0.016f, 0.016f), Vector3.zero, glow);
         CreateProbePart(root.transform, PrimitiveType.Sphere, "Mode Diode C", new Vector3(0.045f, 0.31f, -0.057f), new Vector3(0.016f, 0.016f, 0.016f), Vector3.zero, glow);

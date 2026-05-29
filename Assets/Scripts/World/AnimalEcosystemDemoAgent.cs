@@ -154,7 +154,7 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
 
     private void Update()
     {
-        if (!IsServerInitialized)
+        if (NetworkObject != null && IsSpawned && !IsServerInitialized)
         {
             if (animator != null)
             {
@@ -165,7 +165,11 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         }
 
         if (player == null)
-            player = Camera.main != null ? Camera.main.transform : null;
+        {
+            player = FindNearestPlayer();
+            if (player == null && Camera.main != null)
+                player = Camera.main.transform.root;
+        }
 
         UpdatePlayerMotionEstimate();
 
@@ -178,7 +182,7 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         Move();
         RecordTraceSample();
         EmitMovementHaptics();
-        if (IsSpawned && animator != null)
+        if (NetworkObject != null && IsSpawned && animator != null)
         {
             _syncVert.Value = animator.GetFloat("Vert");
             _syncRunState.Value = animator.GetFloat("State");
@@ -281,15 +285,19 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
 
     private float PlayerFearPressure()
     {
-        if (role != AnimalEcosystemRole.Skittish || player == null)
+        // Prey (Grazer, Skittish) react to the player; Companions and Predators do not.
+        if (player == null) return 0f;
+        if (role == AnimalEcosystemRole.Predator || role == AnimalEcosystemRole.Companion)
             return 0f;
 
         Vector3 toAnimal = transform.position - player.position;
         toAnimal.y = 0f;
         float distance = toAnimal.magnitude;
-        float proximity = 1f - Mathf.Clamp01(distance / 18f);
-        if (proximity <= 0f)
-            return 0f;
+
+        // Skittish animals react over a longer range than grazers.
+        float maxRange = role == AnimalEcosystemRole.Skittish ? 16f : 12f;
+        float proximity = 1f - Mathf.Clamp01(distance / maxRange);
+        if (proximity <= 0f) return 0f;
 
         Vector3 playerVelocity = smoothedPlayerVelocity;
         playerVelocity.y = 0f;
@@ -298,7 +306,10 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             approach = Mathf.Clamp01(Vector3.Dot(playerVelocity.normalized, toAnimal.normalized));
 
         float speedPressure = Mathf.Clamp01(smoothedPlayerSpeed / 5.5f);
-        return Mathf.Clamp01(0.18f * proximity + 0.38f * proximity * approach * speedPressure);
+        // Raised base proximity coefficient so standing near an animal still elevates fear.
+        // Skittish are more sensitive to passive proximity than grazers.
+        float passiveCoeff = role == AnimalEcosystemRole.Skittish ? 0.45f : 0.32f;
+        return Mathf.Clamp01(passiveCoeff * proximity + 0.42f * proximity * approach * speedPressure);
     }
 
     private void DecidePredatorPreyDemo()
@@ -337,12 +348,32 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         if (scenario == AnimalEcosystemScenario.Stable || scenario == AnimalEcosystemScenario.Recovery)
         {
             state = AnimalState.Wander;
-            running = false;
+            // Tigers in stable scenario still patrol with frequent sprint bursts to feel alive.
+            running = Random.value < 0.42f;
             destination = PickPatrolPoint();
-            stateUntil = Time.time + Random.Range(2.0f, 3.4f);
-            decisionReason = scenario == AnimalEcosystemScenario.Stable ? "patrol" : "withdraw";
+            stateUntil = Time.time + Random.Range(1.0f, 2.0f);
+            decisionReason = running ? "patrol sprint" : (scenario == AnimalEcosystemScenario.Stable ? "patrol" : "withdraw");
             targetLabel = homeLabel;
             decisionLabel = $"{state} | {decisionReason} | {targetLabel}";
+
+            // Occasional aggressive approach toward the nearest player to keep things interesting
+            if (player != null && Random.value < 0.18f)
+            {
+                float playerProx = Vector3.Distance(transform.position, player.position);
+                if (playerProx > 8f && playerProx < 40f)
+                {
+                    Vector3 toPlayer = player.position - transform.position;
+                    toPlayer.y = 0f;
+                    Vector3 flank = toPlayer.sqrMagnitude > 0.1f ? Vector3.Cross(Vector3.up, toPlayer.normalized) * Random.Range(-1f, 1f) : Vector3.zero;
+                    destination = PickNearWalkablePoint(transform.position + toPlayer.normalized * Random.Range(6f, 12f) + flank * 3f, 2f);
+                    state = AnimalState.Stalk;
+                    running = Random.value < 0.55f;
+                    stateUntil = Time.time + Random.Range(1.2f, 2.2f);
+                    decisionReason = "investigate player";
+                    targetLabel = "player";
+                    decisionLabel = $"{state} | {decisionReason}";
+                }
+            }
             return;
         }
 
@@ -431,8 +462,21 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             ? (role == AnimalEcosystemRole.Skittish ? 0.62f : 0.40f)
             : scenario == AnimalEcosystemScenario.Shelter ? 0.52f
             : 0f;
-        float targetFear = Mathf.Clamp01(Mathf.Max(Mathf.Max(predatorFear, playerFear), scenarioFear) + stormFear);
-        fear = Mathf.MoveTowards(fear, targetFear, DecisionInterval * (targetFear > fear ? 2.0f : 1.25f));
+        // Herd contagion: if a same-or-similar prey nearby is fleeing or sheltering, share fear.
+        float herdFear = 0f;
+        for (int i = 0; i < Agents.Count; i++)
+        {
+            AnimalEcosystemDemoAgent other = Agents[i];
+            if (other == null || other == this || !other.IsPrey) continue;
+            float distance = Vector3.Distance(transform.position, other.transform.position);
+            if (distance > 22f) continue;
+            if (!other.IsFleeing && !other.IsSheltering && other.Fear < 0.3f) continue;
+            float weight = (1f - Mathf.Clamp01(distance / 22f)) * (other.IsFleeing ? 0.7f : 0.45f);
+            herdFear = Mathf.Max(herdFear, weight);
+        }
+
+        float targetFear = Mathf.Clamp01(Mathf.Max(Mathf.Max(Mathf.Max(predatorFear, playerFear), scenarioFear), herdFear) + stormFear);
+        fear = Mathf.MoveTowards(fear, targetFear, DecisionInterval * (targetFear > fear ? 2.4f : 1.25f));
 
         if (scenario == AnimalEcosystemScenario.Recovery)
         {
@@ -462,8 +506,8 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             return;
         }
 
-        bool skittishFlee = role == AnimalEcosystemRole.Skittish && fear > 0.30f;
-        bool grazerPanic = role == AnimalEcosystemRole.Grazer && fear > 0.68f;
+        bool skittishFlee = role == AnimalEcosystemRole.Skittish && fear > 0.20f;
+        bool grazerPanic  = role == AnimalEcosystemRole.Grazer   && fear > 0.50f;
         bool immediateThreat = predator != null && predatorDistance < panicDistance;
         if (immediateThreat || skittishFlee || grazerPanic)
         {
@@ -495,23 +539,50 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             return;
         }
 
-        if (role == AnimalEcosystemRole.Grazer && fear > 0.34f)
+        if (role == AnimalEcosystemRole.Grazer && fear > 0.22f)
         {
             state = AnimalState.Alert;
             running = false;
             destination = transform.position;
-            stateUntil = Time.time + Random.Range(1.1f, 2.0f);
+            stateUntil = Time.time + Random.Range(0.6f, 1.4f);
             decisionReason = predatorFear > playerFear ? "predator heard" : "player approach";
             targetLabel = "watch";
             decisionLabel = $"{state} | {decisionReason} | watch";
             return;
         }
 
-        if (Random.value < 0.48f)
+        // Player nearby: animals dart/sidestep instead of standing still. Skittish bolt
+        // sideways; grazers/wanderers do a quick lateral hop around the player.
+        float curiosityDistance = role == AnimalEcosystemRole.Skittish ? 16f : 11f;
+        if (player != null && playerFear < 0.18f)
+        {
+            float toPlayer = Vector3.Distance(transform.position, player.position);
+            if (toPlayer < curiosityDistance && toPlayer > 1.5f && Random.value < 0.7f)
+            {
+                Vector3 awayDir = transform.position - player.position;
+                awayDir.y = 0f;
+                if (awayDir.sqrMagnitude < 0.05f) awayDir = transform.forward;
+                awayDir.Normalize();
+                Vector3 lateralDir = Vector3.Cross(Vector3.up, awayDir) * (Random.value < 0.5f ? 1f : -1f);
+                Vector3 mix = (awayDir * 0.4f + lateralDir * 0.85f).normalized;
+                float dartDistance = role == AnimalEcosystemRole.Skittish ? Random.Range(5f, 9f) : Random.Range(3f, 6f);
+                destination = PickDirectionalWalkablePoint(mix, dartDistance);
+                state = AnimalState.Wander;
+                running = role == AnimalEcosystemRole.Skittish || Random.value < 0.5f;
+                stateUntil = Time.time + Random.Range(0.6f, 1.2f);
+                decisionReason = running ? "scamper" : "sidestep";
+                targetLabel = "player";
+                decisionLabel = $"{state} | {decisionReason} | from player";
+                return;
+            }
+        }
+
+        // Brief graze pauses so animals don't lock up for long stretches.
+        if (Random.value < 0.15f)
         {
             state = AnimalState.Graze;
             running = false;
-            idleUntil = Time.time + Random.Range(1.2f, 2.4f);
+            idleUntil = Time.time + Random.Range(0.4f, 0.9f);
             stateUntil = idleUntil;
             destination = transform.position;
             decisionReason = "forage";
@@ -521,12 +592,52 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         }
 
         state = AnimalState.Wander;
-        running = false;
+        // Frequent sprint bursts make their motion read as alive instead of grazing in place.
+        running = Random.value < 0.32f;
+
+        // Gentle herd attraction for grazers — sometimes head toward the nearest same-role peer.
+        if (role == AnimalEcosystemRole.Grazer && Random.value < 0.35f)
+        {
+            AnimalEcosystemDemoAgent peer = FindNearestSameRolePeer();
+            if (peer != null)
+            {
+                float peerDistance = Vector3.Distance(transform.position, peer.transform.position);
+                if (peerDistance > 4f && peerDistance < 28f)
+                {
+                    Vector3 toPeer = (peer.transform.position - transform.position).normalized;
+                    destination = PickNearWalkablePoint(transform.position + toPeer * Mathf.Min(peerDistance - 3f, 8f), 2f);
+                    stateUntil = Time.time + Random.Range(0.8f, 1.6f);
+                    decisionReason = "join herd";
+                    targetLabel = peer.homeLabel;
+                    decisionLabel = $"{state} | herd up | {peer.homeLabel}";
+                    return;
+                }
+            }
+        }
+
         destination = PickHomePoint();
-        stateUntil = Time.time + Random.Range(2.0f, 4.0f);
-        decisionReason = "browse";
+        stateUntil = Time.time + Random.Range(0.8f, 1.8f);
+        decisionReason = running ? "scamper" : "browse";
         targetLabel = homeLabel;
-        decisionLabel = $"{state} | browse | {homeLabel}";
+        decisionLabel = $"{state} | {decisionReason} | {homeLabel}";
+    }
+
+    private AnimalEcosystemDemoAgent FindNearestSameRolePeer()
+    {
+        AnimalEcosystemDemoAgent best = null;
+        float bestDistance = float.PositiveInfinity;
+        for (int i = 0; i < Agents.Count; i++)
+        {
+            AnimalEcosystemDemoAgent agent = Agents[i];
+            if (agent == null || agent == this || agent.role != role) continue;
+            float d = Vector3.Distance(transform.position, agent.transform.position);
+            if (d < bestDistance)
+            {
+                bestDistance = d;
+                best = agent;
+            }
+        }
+        return best;
     }
 
     private void DecideCompanion(EcosystemSample sample)
@@ -548,23 +659,51 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         }
 
         fear = Mathf.MoveTowards(fear, sample.Storm * 0.2f, DecisionInterval * 0.6f);
+
+        // Re-evaluate nearest player every decision so Companion switches when someone walks closer.
+        Transform nearest = FindNearestPlayer();
+        if (nearest != null)
+            player = nearest;
+
         float playerDistance = player != null ? Vector3.Distance(transform.position, player.position) : float.PositiveInfinity;
-        if (player != null && playerDistance > 6f)
+        if (player != null && playerDistance > 4.5f)
         {
             state = AnimalState.Follow;
-            running = playerDistance > 12f;
+            running = playerDistance > 7f;
             destination = PickNearWalkablePoint(player.position, 2.8f);
-            stateUntil = Time.time + 1.1f;
+            stateUntil = Time.time + 0.9f;
             decisionReason = "follow";
             targetLabel = "player";
             decisionLabel = $"{state} | follow player";
             return;
         }
 
+        // Close to player: circle around with playful motion instead of standing still
+        if (player != null && playerDistance > 1.6f && Random.value < 0.65f)
+        {
+            Vector3 toAnimal = transform.position - player.position;
+            toAnimal.y = 0f;
+            if (toAnimal.sqrMagnitude < 0.05f)
+                toAnimal = Vector3.forward;
+            toAnimal.Normalize();
+
+            float circleAngle = Random.Range(60f, 120f) * (Random.value < 0.5f ? -1f : 1f);
+            Vector3 nextDir = Quaternion.AngleAxis(circleAngle, Vector3.up) * toAnimal;
+            Vector3 target = player.position + nextDir * Random.Range(2.4f, 3.6f);
+            destination = PickNearWalkablePoint(target, 1.2f);
+            state = AnimalState.Wander;
+            running = Random.value < 0.35f;
+            stateUntil = Time.time + Random.Range(0.7f, 1.3f);
+            decisionReason = running ? "play" : "circle";
+            targetLabel = "player";
+            decisionLabel = $"{state} | {decisionReason} player";
+            return;
+        }
+
         state = AnimalState.Idle;
         running = false;
         destination = transform.position;
-        stateUntil = Time.time + 1.4f;
+        stateUntil = Time.time + Random.Range(0.6f, 1.2f);
         decisionReason = "stay";
         targetLabel = "player";
         decisionLabel = $"{state} | stay near player";
@@ -1007,6 +1146,25 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         }
 
         return Grounded(center);
+    }
+
+    private Transform FindNearestPlayer()
+    {
+        PlayerMovement[] players = FindObjectsByType<PlayerMovement>(FindObjectsSortMode.None);
+        Transform nearest = null;
+        float nearestDist = float.PositiveInfinity;
+        for (int i = 0; i < players.Length; i++)
+        {
+            if (players[i] == null)
+                continue;
+            float dist = Vector3.Distance(transform.position, players[i].transform.position);
+            if (dist < nearestDist)
+            {
+                nearestDist = dist;
+                nearest = players[i].transform;
+            }
+        }
+        return nearest;
     }
 
     private AnimalEcosystemDemoAgent FindNearestPrey()

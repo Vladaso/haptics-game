@@ -25,10 +25,17 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
     [SerializeField] private float homeRadius = 8f;
     [SerializeField] private GameObject[] animalPrefabs;
 
+    /// When true, spawns AnimalAgent (drive-based system) instead of the
+    /// legacy AnimalEcosystemDemoAgent. Flip to false to revert instantly.
+    [SerializeField] private bool useDriveSystem = false;
+
     private readonly List<GameObject> spawned = new();
     private string lastStatus = "Animal ecology waiting for player...";
 
-    public static AnimalEcosystemScenario CurrentScenario { get; private set; } = AnimalEcosystemScenario.Stable;
+    // Default scenario is Threat so prey react to the patrolling predator from the
+    // first frame — produces visible predator/prey dynamics and player reactions
+    // without requiring the user to press the scenario keys.
+    public static AnimalEcosystemScenario CurrentScenario { get; private set; } = AnimalEcosystemScenario.Threat;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Bootstrap()
@@ -45,14 +52,14 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
 
     private void Start()
     {
-        if (!InstanceFinder.IsServerStarted) return;
+        if (InstanceFinder.NetworkManager != null && !InstanceFinder.IsServerStarted) return;
         if (spawnOnStart)
             StartCoroutine(SpawnWhenReady());
     }
 
     private void Update()
     {
-        if (!InstanceFinder.IsServerStarted) return;
+        if (InstanceFinder.NetworkManager != null && !InstanceFinder.IsServerStarted) return;
         Keyboard keyboard = Keyboard.current;
         if (keyboard != null && keyboard.pKey.wasPressedThisFrame)
         {
@@ -143,7 +150,13 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
         Vector3 predatorPath = mapAnchor + new Vector3(30f, 0f, 84f);
         Vector3 predatorPatrol = mapAnchor + new Vector3(46f, 0f, 75f);
 
+        // Close-to-player encounters so the user always sees lively animals at spawn time.
+        Vector3 nearbyChicken = mapAnchor + new Vector3(-3f, 0f, 4f);
+        Vector3 nearbyDeer = mapAnchor + new Vector3(7f, 0f, 9f);
+
         SpawnIfAvailable("Dog_001", AnimalEcosystemRole.Companion, player, dogSite, 5.5f, 0.9f, "Start Beach", shelterCenter, predatorPath);
+        SpawnIfAvailable("Chicken_001", AnimalEcosystemRole.Skittish, player, nearbyChicken, 6f, 0.66f, "Path Edge", shelterCenter, predatorPath);
+        SpawnIfAvailable("Deer_001", AnimalEcosystemRole.Grazer, player, nearbyDeer, 8f, 1.0f, "Near Meadow", shelterCenter, predatorPath);
         SpawnIfAvailable("Deer_001", AnimalEcosystemRole.Grazer, player, lowerRidgeWest, 12f, 1.08f, "Lower Ridge West", shelterWest, predatorPath);
         SpawnIfAvailable("Deer_001", AnimalEcosystemRole.Grazer, player, lowerRidgeEast, 12f, 1.0f, "Lower Ridge East", shelterCenter, predatorPath);
         SpawnIfAvailable("Deer_001", AnimalEcosystemRole.Grazer, player, meadowCenter, 14f, 0.92f, "Open Meadow", shelterCenter, predatorPath);
@@ -155,7 +168,24 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
         SpawnIfAvailable("Chicken_001", AnimalEcosystemRole.Skittish, player, berryCenter, 8f, 0.72f, "Berry Center", shelterCenter, predatorPath);
         SpawnIfAvailable("Chicken_001", AnimalEcosystemRole.Skittish, player, berryEast, 8f, 0.68f, "Berry East", shelterEast, predatorPath);
         SpawnIfAvailable("Chicken_001", AnimalEcosystemRole.Skittish, player, groveWest + new Vector3(-8f, 0f, -8f), 8f, 0.66f, "Grove Edge", shelterWest, predatorPath);
+        // Tiger near the player spawn — visible but not directly on top of them.
+        Vector3 nearbyTiger = mapAnchor + new Vector3(-18f, 0f, 26f);
+        SpawnIfAvailable("Tiger_001", AnimalEcosystemRole.Predator, player, nearbyTiger, 14f, 1.0f, "Forest Edge", shelterCenter, predatorPath);
         SpawnIfAvailable("Tiger_001", AnimalEcosystemRole.Predator, player, predatorPath, 11f, 1.05f, "Predator Path", shelterCenter, berryCenter);
+
+        // Lake-side wildlife — push spawn points outward so animals land on shore, not in water.
+        // We sample the actual water bounds and step away from them by a margin.
+        EcologyZone lakeZone = FindWaterZone(mapAnchor, Vector3.forward, Vector3.right);
+        Vector3 lakeCenter   = lakeZone.Center;
+        Vector3 lakeSouth = PushToShore(lakeCenter, new Vector3( 0f, 0f, -1f), 18f);
+        Vector3 lakeEast  = PushToShore(lakeCenter, new Vector3( 1f, 0f,  0f), 18f);
+        Vector3 lakeNorth = PushToShore(lakeCenter, new Vector3( 0f, 0f,  1f), 18f);
+        Vector3 lakeWest  = PushToShore(lakeCenter, new Vector3(-1f, 0f,  0f), 18f);
+
+        SpawnIfAvailable("Deer_001", AnimalEcosystemRole.Grazer, player, lakeSouth, 6f, 1.0f, "Lake South Shore", shelterCenter, predatorPath);
+        SpawnIfAvailable("Deer_001", AnimalEcosystemRole.Grazer, player, lakeNorth, 6f, 0.96f, "Lake North Shore", shelterCenter, predatorPath);
+        SpawnIfAvailable("Chicken_001", AnimalEcosystemRole.Skittish, player, lakeEast, 4f, 0.66f, "Lake East Bank", shelterCenter, predatorPath);
+        SpawnIfAvailable("Chicken_001", AnimalEcosystemRole.Skittish, player, lakeWest, 4f, 0.66f, "Lake West Bank", shelterCenter, predatorPath);
 
         lastStatus = spawned.Count > 0
             ? "fixed sites: dog, grazer herd, skittish berry prey, path tiger"
@@ -213,10 +243,22 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
         instance.transform.localScale *= scale;
         RemoveImportedPlayerInput(instance);
 
-        AnimalEcosystemDemoAgent agent = instance.GetComponent<AnimalEcosystemDemoAgent>();
-        if (agent == null)
-            agent = instance.AddComponent<AnimalEcosystemDemoAgent>();
-        agent.Configure(role, player, grounded, radius, label, SafeAnimalPoint(shelter, 12f), SafeAnimalPoint(threat, 12f));
+        if (useDriveSystem)
+        {
+            AnimalAgent driveAgent = instance.GetComponent<AnimalAgent>();
+            if (driveAgent == null)
+                driveAgent = instance.AddComponent<AnimalAgent>();
+            driveAgent.Configure(role, player, grounded, radius, label,
+                                 SafeAnimalPoint(shelter, 12f), SafeAnimalPoint(threat, 12f));
+        }
+        else
+        {
+            AnimalEcosystemDemoAgent agent = instance.GetComponent<AnimalEcosystemDemoAgent>();
+            if (agent == null)
+                agent = instance.AddComponent<AnimalEcosystemDemoAgent>();
+            agent.Configure(role, player, grounded, radius, label,
+                            SafeAnimalPoint(shelter, 12f), SafeAnimalPoint(threat, 12f));
+        }
         NetworkObject nob = instance.GetComponent<NetworkObject>();
         if (nob != null)
             InstanceFinder.ServerManager.Spawn(nob);
@@ -398,6 +440,50 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
                     DestroyImmediate(behaviour);
             }
         }
+    }
+
+    // Walks outward from the lake center along `dir` until the candidate point is
+    // outside any water mesh's bounds, then returns that point. Falls back to the
+    // full step if no water mesh is found.
+    private static Vector3 PushToShore(Vector3 lakeCenter, Vector3 dir, float maxStep)
+    {
+        dir.y = 0f;
+        if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
+        dir.Normalize();
+
+        // Collect water bounds in the scene.
+        Renderer[] renderers = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        var waters = new List<Bounds>();
+        foreach (Renderer r in renderers)
+        {
+            if (r == null) continue;
+            string text = r.name.ToLowerInvariant();
+            if (r.sharedMaterial != null) text += " " + r.sharedMaterial.name.ToLowerInvariant();
+            if (!text.Contains("water") && !text.Contains("pond") && !text.Contains("lake") && !text.Contains("river"))
+                continue;
+            Bounds b = r.bounds;
+            if (b.size.x < 3f || b.size.z < 3f) continue;
+            waters.Add(b);
+        }
+
+        // Step outward in increments; return the first step that lands clear of all water bounds.
+        for (float step = 4f; step <= maxStep; step += 2f)
+        {
+            Vector3 candidate = lakeCenter + dir * step;
+            bool inWater = false;
+            foreach (Bounds b in waters)
+            {
+                // Use a 2D containment check (ignore Y to handle terraced lakes).
+                if (candidate.x >= b.min.x && candidate.x <= b.max.x &&
+                    candidate.z >= b.min.z && candidate.z <= b.max.z)
+                {
+                    inWater = true;
+                    break;
+                }
+            }
+            if (!inWater) return candidate;
+        }
+        return lakeCenter + dir * maxStep;
     }
 
     private static Vector3 Grounded(Vector3 position)

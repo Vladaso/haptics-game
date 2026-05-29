@@ -12,6 +12,10 @@ public sealed class ResonanceScanResult
     public float[] Waveform { get; }
     public ResonanceHapticSignal[] HapticSignals { get; }
 
+    // Biological returns from nearby AnimalAgent instances within scan cone.
+    // Empty array when no animals are in range.
+    public BiologicalReturn[] BiologicalReturns { get; set; } = System.Array.Empty<BiologicalReturn>();
+
     public ResonanceScanResult(
         ResonanceSource source,
         ResonanceMaterialProfile profile,

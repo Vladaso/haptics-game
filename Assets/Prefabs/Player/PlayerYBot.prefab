@@ -702,6 +702,7 @@ GameObject:
   - component: {fileID: 1598959440215425220}
   - component: {fileID: 8091922116874969632}
   - component: {fileID: 5620243229194796651}
+  - component: {fileID: -9138461551855119725}
   m_Layer: 0
   m_Name: PlayerYBot
   m_TagString: Untagged
@@ -1279,6 +1280,25 @@ MonoBehaviour:
   maxGain: 0.06
   pulseFreqHz: 45
   pulseDurationSec: 0.18
+--- !u!114 &-9138461551855119725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2784544622471579546}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ac4a1302ee74bf42a6d60eb8ed979c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ResonanceProbeController
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 0}
+  _networkObjectCache: {fileID: 0}
+  scanRadius: 14
+  scanCooldownSeconds: 1.25
+  scanFocusAngle: 72
+  interactRadius: 3.2
 --- !u!1 &2874597226004019787
 GameObject:
   m_ObjectHideFlags: 0

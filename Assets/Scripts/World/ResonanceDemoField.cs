@@ -4,60 +4,169 @@ public static class ResonanceDemoField
 {
     private static readonly string DemoRootName = "Runtime Resonance Survey Meadow";
 
+    // Fixed world-space anchor — both clients independently create the same demo field
+    // at the same world coordinates. No networking required because the placement is
+    // deterministic and the sources are static (revealed/recovered state is per-player
+    // in this demo, which is acceptable).
+    private static readonly Vector3 DemoCenter = new Vector3(0f, 0f, 10f);
+    private static readonly Vector3 DemoForward = Vector3.forward;
+    private static readonly Vector3 DemoRight = Vector3.right;
+
     public static void EnsureDemoSources(Transform player)
     {
-        if (player == null)
+        // Skip if already created on this client.
+        if (GameObject.Find(DemoRootName) != null)
             return;
 
-        Vector3 forward = Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized;
-        Vector3 right = Vector3.ProjectOnPlane(player.right, Vector3.up).normalized;
-        if (forward.sqrMagnitude < 0.01f)
-            forward = Vector3.forward;
-        if (right.sqrMagnitude < 0.01f)
-            right = Vector3.right;
+        // Seed Random so cosmetic rotations are identical across all clients.
+        Random.State previousState = Random.state;
+        Random.InitState(0x5e15);
 
-        Vector3 center = player.position + forward * 10f;
-
-        ResonanceSource[] existingSources = Object.FindObjectsByType<ResonanceSource>(FindObjectsSortMode.None);
-        if (existingSources.Length > 0)
+        try
         {
-            GameObject existingRoot = GameObject.Find(DemoRootName);
-            if (existingRoot == null)
-                existingRoot = new GameObject(DemoRootName);
+            Vector3 forward = DemoForward;
+            Vector3 right = DemoRight;
+            Vector3 center = DemoCenter;
 
-            if (Object.FindObjectsByType<ResonanceFieldStation>(FindObjectsSortMode.None).Length == 0)
+            // If the player is far from the world origin, anchor the field to be near them
+            // (still using their position as a fallback for projects without a fixed spawn).
+            if (player != null && Vector3.Distance(player.position, Vector3.zero) > 30f)
             {
-                CreateFieldStation(existingRoot.transform, GroundAt(center - forward * 2.15f + right * 0.25f), forward);
+                Vector3 pf = Vector3.ProjectOnPlane(player.forward, Vector3.up).normalized;
+                Vector3 pr = Vector3.ProjectOnPlane(player.right, Vector3.up).normalized;
+                if (pf.sqrMagnitude < 0.01f) pf = Vector3.forward;
+                if (pr.sqrMagnitude < 0.01f) pr = Vector3.right;
+                forward = pf;
+                right = pr;
+                center = player.position + forward * 10f;
             }
 
-            if (!HasSourceKind(existingSources, ResonanceMaterialKind.WaterPocket))
-                CreateWaterPocket(existingRoot.transform, GroundAt(center + right * 0.35f + forward * 3.15f), "Subsurface Water Lens");
-
-            return;
+            GameObject root = new GameObject(DemoRootName);
+            CreateFieldStation(root.transform, GroundAt(center - forward * 2.15f + right * 0.25f), forward);
+            CreateRock(root.transform, GroundAt(center - right * 4.2f), ResonanceMaterialKind.StableStone, "Survey Sample - Stable Keystone", new Vector3(1.5f, 0.75f, 1.15f), true, 1);
+            CreateRock(root.transform, GroundAt(center - right * 1.35f + forward * 1.6f), ResonanceMaterialKind.CrackedStone, "Faulted Stone - False Candidate", new Vector3(1.25f, 0.9f, 1.5f), false, 1);
+            CreateCrystalCluster(root.transform, GroundAt(center + right * 1.7f), "Survey Sample - Harmonic Crystal");
+            CreateRootNetwork(root.transform, GroundAt(center + right * 4.3f + forward * 0.8f), right, "Survey Sample - Living Root Node");
+            CreateWaterPocket(root.transform, GroundAt(center + right * 0.35f + forward * 3.15f), "Subsurface Water Lens");
+            CreateBuriedRelic(root.transform, GroundAt(center - right * 2.15f + forward * 4.3f), "Optional Cache - Hollow Relic");
+            CreateRift(root.transform, GroundAt(center + right * 2.9f + forward * 4.5f), "Unstable Rift Crack");
+            CreateSocket(root.transform, GroundAt(center + forward * 7.1f), "Ancient Resonance Socket");
         }
-
-        GameObject root = new GameObject(DemoRootName);
-        CreateFieldStation(root.transform, GroundAt(center - forward * 2.15f + right * 0.25f), forward);
-        CreateRock(root.transform, GroundAt(center - right * 4.2f), ResonanceMaterialKind.StableStone, "Survey Sample - Stable Keystone", new Vector3(1.5f, 0.75f, 1.15f), true, 1);
-        CreateRock(root.transform, GroundAt(center - right * 1.35f + forward * 1.6f), ResonanceMaterialKind.CrackedStone, "Faulted Stone - False Candidate", new Vector3(1.25f, 0.9f, 1.5f), false, 1);
-        CreateCrystalCluster(root.transform, GroundAt(center + right * 1.7f), "Survey Sample - Harmonic Crystal");
-        CreateRootNetwork(root.transform, GroundAt(center + right * 4.3f + forward * 0.8f), right, "Survey Sample - Living Root Node");
-        CreateWaterPocket(root.transform, GroundAt(center + right * 0.35f + forward * 3.15f), "Subsurface Water Lens");
-        CreateBuriedRelic(root.transform, GroundAt(center - right * 2.15f + forward * 4.3f), "Optional Cache - Hollow Relic");
-        CreateRift(root.transform, GroundAt(center + right * 2.9f + forward * 4.5f), "Unstable Rift Crack");
-        CreateSocket(root.transform, GroundAt(center + forward * 7.1f), "Ancient Resonance Socket");
-    }
-
-    private static bool HasSourceKind(ResonanceSource[] sources, ResonanceMaterialKind kind)
-    {
-        for (int i = 0; i < sources.Length; i++)
+        finally
         {
-            if (sources[i] != null && sources[i].MaterialKind == kind)
-                return true;
+            Random.state = previousState;
         }
 
-        return false;
+        EnsureLakeFish();
     }
+
+    private static readonly string LakeFishRootName = "Runtime Lake Fish Markers";
+
+    public static void EnsureLakeFish()
+    {
+        if (GameObject.Find(LakeFishRootName) != null)
+            return;
+
+        // Use the EXISTING fish placed in the scene (under FishQuest etc.) rather than
+        // spawning synthetic capsules. Attach a ResonanceSource + visual beacon to each
+        // so the scanner can detect them without disturbing their authored placement.
+        var existingFish = FindExistingFishObjects();
+        if (existingFish.Count == 0)
+            return;
+
+        GameObject root = new GameObject(LakeFishRootName);
+        for (int i = 0; i < existingFish.Count; i++)
+        {
+            AttachFishScanner(existingFish[i], root.transform, i + 1);
+        }
+        if (root.transform.childCount == 0 && existingFish.Count == 0)
+            Object.Destroy(root);
+    }
+
+    private static System.Collections.Generic.List<GameObject> FindExistingFishObjects()
+    {
+        var results = new System.Collections.Generic.List<GameObject>();
+        var seenRoots = new System.Collections.Generic.HashSet<Transform>();
+
+        // Common case: a "FishQuest" container holds the authored fish meshes.
+        GameObject fishQuest = GameObject.Find("FishQuest");
+        if (fishQuest != null)
+        {
+            foreach (Transform child in fishQuest.transform)
+            {
+                if (child == null) continue;
+                string nm = child.name.ToLowerInvariant();
+                if (!nm.Contains("fish")) continue;
+                if (nm.Contains("shade")) continue; // skip secondary/shadow meshes
+                if (child.GetComponentInChildren<Renderer>(true) == null) continue;
+                if (seenRoots.Add(child)) results.Add(child.gameObject);
+            }
+        }
+
+        // Fallback: scan the scene for any renderer whose name starts with "fish".
+        if (results.Count == 0)
+        {
+            Renderer[] renderers = Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                string nm = r.name.ToLowerInvariant();
+                if (!nm.StartsWith("fish")) continue;
+                if (nm.Contains("shade")) continue;
+
+                // Walk up to the meaningful root (e.g. fish01 with mesh children).
+                Transform candidate = r.transform;
+                while (candidate.parent != null && candidate.parent.name.ToLowerInvariant().Contains("fish"))
+                    candidate = candidate.parent;
+                if (seenRoots.Add(candidate)) results.Add(candidate.gameObject);
+            }
+        }
+
+        return results;
+    }
+
+    private static void AttachFishScanner(GameObject fish, Transform markerRoot, int index)
+    {
+        if (fish == null) return;
+        if (fish.GetComponent<ResonanceSource>() != null) return; // already attached
+
+        // Beacon pillar + surface cap parented to the fish so they move/follow with it.
+        Material beaconGlow = CreateMaterial(new Color(0.55f, 1f, 0.78f), 2.6f);
+
+        // Short, subtle beacon — sits just above the water surface.
+        // The scanner / LakeFishBeacon pulses it; no need for a tall pillar.
+        GameObject beacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        beacon.name = "Bio-Resonance Beacon";
+        beacon.transform.SetParent(fish.transform, false);
+        beacon.transform.localPosition = new Vector3(0f, 0.35f, 0f);
+        beacon.transform.localScale    = new Vector3(0.04f, 0.30f, 0.04f);
+        beacon.GetComponent<Renderer>().material = beaconGlow;
+        Object.Destroy(beacon.GetComponent<Collider>());
+
+        GameObject surfaceCap = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        surfaceCap.name = "Surface Marker";
+        surfaceCap.transform.SetParent(fish.transform, false);
+        surfaceCap.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+        surfaceCap.transform.localScale    = new Vector3(0.16f, 0.05f, 0.16f);
+        surfaceCap.GetComponent<Renderer>().material = beaconGlow;
+        Object.Destroy(surfaceCap.GetComponent<Collider>());
+
+        fish.AddComponent<LakeFishBeacon>().Configure(beacon, surfaceCap);
+
+        // ResonanceSource hooks the scanner into the existing fish — no movement override,
+        // no replacement geometry; the authored Collectable + quest logic still runs.
+        string displayName = $"Fish School {index}";
+        fish.AddComponent<ResonanceSource>().Configure(
+            ResonanceMaterialKind.FishSchool,
+            displayName,
+            0.85f,
+            false,
+            false,
+            true,
+            1);
+    }
+
 
     private static void CreateFieldStation(Transform parent, Vector3 position, Vector3 forward)
     {

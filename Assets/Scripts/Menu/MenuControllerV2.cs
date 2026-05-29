@@ -107,6 +107,9 @@ public class MenuControllerV2 : MonoBehaviour
         if (hud != null) hud.gameObject.SetActive(false);
 #endif
 
+        // Start connections if not already running.
+        // In editor: host mode (server+client on same machine) for easy single-window testing.
+        // In dev/release builds: only start client (server is a separate dedicated process).
 #if UNITY_EDITOR
 #elif DEVELOPMENT_BUILD
         if (Application.platform != RuntimePlatform.WebGLPlayer)

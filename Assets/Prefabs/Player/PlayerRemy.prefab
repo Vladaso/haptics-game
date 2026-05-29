@@ -1688,6 +1688,7 @@ GameObject:
   - component: {fileID: 758980685487678513}
   - component: {fileID: 2427184680481961991}
   - component: {fileID: 2712154724234623859}
+  - component: {fileID: 6823292593243696918}
   m_Layer: 0
   m_Name: PlayerRemy
   m_TagString: Untagged
@@ -1704,7 +1705,7 @@ Transform:
   m_GameObject: {fileID: 4872141625238074504}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0, y: 0, z: -0.001}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1998,6 +1999,7 @@ MonoBehaviour:
   _addedNetworkObject: {fileID: 7109175360156896565}
   _networkObjectCache: {fileID: 0}
   scanInterval: 0.1
+  verboseLogging: 0
 --- !u!114 &7613819363034338325
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2093,6 +2095,25 @@ MonoBehaviour:
   footDurationSec: 0.1
   minDelay: 0.06
   maxDelay: 0.26
+--- !u!114 &6823292593243696918
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4872141625238074504}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9ac4a1302ee74bf42a6d60eb8ed979c9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ResonanceProbeController
+  _componentIndexCache: 255
+  _addedNetworkObject: {fileID: 7109175360156896565}
+  _networkObjectCache: {fileID: 0}
+  scanRadius: 14
+  scanCooldownSeconds: 1.25
+  scanFocusAngle: 72
+  interactRadius: 3.2
 --- !u!1 &5002669789865204772
 GameObject:
   m_ObjectHideFlags: 0

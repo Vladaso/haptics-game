@@ -56,6 +56,16 @@ public sealed class WaterZone : MonoBehaviour
 
     public float NearHapticsRadius => nearHapticsRadius;
 
+    public Bounds Bounds
+    {
+        get
+        {
+            if (zoneCollider != null)
+                return zoneCollider.bounds;
+            return new Bounds(transform.position, new Vector3(10f, 1f, 10f));
+        }
+    }
+
     // Returns true if the given world position is inside this zone's collider bounds.
     public bool ContainsPoint(Vector3 position)
     {
