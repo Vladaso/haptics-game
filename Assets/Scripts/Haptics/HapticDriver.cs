@@ -9,6 +9,12 @@ using UnityEngine;
 [RequireComponent(typeof(RisingPulseHaptic))]
 public class HapticDriver : MonoBehaviour
 {
+    // Hard ceiling enforced inside SetChannel/SetChannelGain to protect the Hamso actuators.
+    // Every write path — adapter, direct writer, test signal — passes through this clamp
+    // before reaching ASIO, so no caller can burn out a coil regardless of what they request.
+    // Halved from 0.30 to 0.15 because 0.30 was pushing the actuators to their limit.
+    public const float HardwareMaxGain = 0.15f;
+
     [Header("Device")]
     [SerializeField] private string asioDriverName = "Hamso Multi Haptic Engine";
     [SerializeField] private int sampleRate = 48000;
@@ -26,8 +32,8 @@ public class HapticDriver : MonoBehaviour
     [Tooltip("Frequency in Hz. Typical haptic feel range: 30–300 Hz.")]
     [SerializeField, Range(20f, 500f)] private float frequencyHz = 100f;
 
-    [Tooltip("Output gain. Start small — actuators are not speakers.")]
-    [SerializeField, Range(0f, 0.5f)] private float gain = 0.05f;
+    [Tooltip("Output gain. Hard-capped at HardwareMaxGain (0.15) in SetChannel to protect the actuators.")]
+    [SerializeField, Range(0f, HardwareMaxGain)] private float gain = 0.025f;
 
     [SerializeField] private SignalGeneratorType waveform = SignalGeneratorType.Sin;
 
@@ -36,7 +42,8 @@ public class HapticDriver : MonoBehaviour
     [SerializeField] private bool adapterWriteTorsoWhenFree = true;
     [SerializeField, Range(0.02f, 0.35f)] private float adapterTorsoGuardSeconds = 0.10f;
     [SerializeField, Range(0.05f, 1f)] private float adapterGainScale = 0.75f;
-    [SerializeField, Range(0.05f, 0.5f)] private float adapterMaxPhysicalGain = 0.28f;
+    [Tooltip("Adapter's own gain ceiling. Still hard-capped at HardwareMaxGain (0.15) by SetChannel regardless.")]
+    [SerializeField, Range(0.05f, HardwareMaxGain)] private float adapterMaxPhysicalGain = 0.14f;
     [SerializeField] private bool adapterWarnOnTestSignal = true;
 
     private AsioOut _asio;
@@ -164,6 +171,8 @@ public class HapticDriver : MonoBehaviour
         Debug.Log("[Haptic] ResonanceHapticDeviceAdapter created and activated by HapticDriver.");
     }
 
+    private bool _wasTestSignalActive;
+
     void Update()
     {
         if (_state != null && useTestSignal)
@@ -173,6 +182,17 @@ public class HapticDriver : MonoBehaviour
                 float channelGain = (i == channelToDrive) ? gain : 0f;
                 SetChannel(i, channelGain, frequencyHz, waveform, HapticWriteSource.TestSignal);
             }
+            _wasTestSignalActive = true;
+        }
+        else if (_wasTestSignalActive && _state != null)
+        {
+            // Test signal just flipped off — silence any channel we still own so the
+            // last-written gain doesn't keep humming. Without this, the generator
+            // sits at whatever value the last frame wrote.
+            for (int i = 0; i < _state.Length; i++)
+                if (GetLastWriteSource(i) == HapticWriteSource.TestSignal)
+                    SetChannelGain(i, 0f, HapticWriteSource.TestSignal);
+            _wasTestSignalActive = false;
         }
 
         _adapter?.Tick(Time.time);
@@ -188,6 +208,7 @@ public class HapticDriver : MonoBehaviour
         if (_state == null) return;
         if ((uint)channel >= (uint)_state.Length) return;
 
+        channelGain = ClampGain(channelGain);
         if (_generators != null)
         {
             var g = _generators[channel];
@@ -208,10 +229,23 @@ public class HapticDriver : MonoBehaviour
     {
         if (_state == null) return;
         if ((uint)channel >= (uint)_state.Length) return;
+        channelGain = ClampGain(channelGain);
         if (_generators != null) _generators[channel].Gain = channelGain;
         var prev = _state[channel];
         _state[channel] = new ChannelState(channelGain, prev.FrequencyHz, prev.Waveform);
         RecordWrite(channel, source);
+    }
+
+    private bool _warnedClamp;
+    private float ClampGain(float requested)
+    {
+        if (requested <= HardwareMaxGain) return Mathf.Max(0f, requested);
+        if (!_warnedClamp)
+        {
+            _warnedClamp = true;
+            Debug.LogWarning($"[Haptic] Gain {requested:F2} clamped to {HardwareMaxGain:F2} (actuator burn-out protection). Shown once per session.");
+        }
+        return HardwareMaxGain;
     }
 
     public void SilenceAll()

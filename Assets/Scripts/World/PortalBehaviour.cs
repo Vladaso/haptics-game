@@ -26,6 +26,11 @@ public class PortalBehaviour : MonoBehaviour
 
     private void ActivatePortal()
     {
+        ResonanceHapticBridge.Emit(new ResonanceHapticEvent(
+            ResonanceHapticSemantic.Portal,
+            ResonanceHapticPattern.Resonance,
+            0.42f, 38f, 0.65f, 90));
+
         if (modalWindow != null)
         {
             modalWindow.SetActive(true);
