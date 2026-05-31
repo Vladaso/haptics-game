@@ -239,13 +239,13 @@ public class HapticDriver : MonoBehaviour
     private bool _warnedClamp;
     private float ClampGain(float requested)
     {
-        if (requested <= HardwareMaxGain) return Mathf.Max(0f, requested);
-        if (!_warnedClamp)
+        // Safety clamp lives in HapticMath (unit-tested). Warn-once logging stays here.
+        if (requested > HardwareMaxGain && !_warnedClamp)
         {
             _warnedClamp = true;
             Debug.LogWarning($"[Haptic] Gain {requested:F2} clamped to {HardwareMaxGain:F2} (actuator burn-out protection). Shown once per session.");
         }
-        return HardwareMaxGain;
+        return HapticMath.ClampGain(requested, HardwareMaxGain);
     }
 
     public void SilenceAll()

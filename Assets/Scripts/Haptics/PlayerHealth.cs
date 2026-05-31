@@ -89,12 +89,9 @@ public class PlayerHealth : NetworkBehaviour
 
     private int ChannelForSource(Vector3 sourceWorldPos)
     {
+        // Direction → body-channel mapping lives in HapticMath (unit-tested).
         Vector3 local = transform.InverseTransformDirection(sourceWorldPos - transform.position).normalized;
-        if (Mathf.Abs(local.x) > 0.6f && local.y < 0f)
-            return local.x > 0f ? HapticBodyChannels.FootBHeel : HapticBodyChannels.FootAHeel;
-        if (local.z > 0.3f)  return HapticBodyChannels.Chest;
-        if (local.z < -0.3f) return HapticBodyChannels.Back;
-        return HapticBodyChannels.Chest;
+        return HapticMath.DirectionToChannel(local.x, local.y, local.z);
     }
 
     private IEnumerator PlayStrike(int channel)
