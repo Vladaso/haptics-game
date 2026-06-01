@@ -15,14 +15,12 @@ using UnityEngine.InputSystem.Controls;
 ///   H    Directional sense → Interactables     (hold = Geiger)
 ///   J    Directional sense → Other players     (hold = Geiger)
 ///   N    Directional sense → Resonance sources (hold = Geiger)
-///   F3   Toggle this HUD
+///   F3   Toggle this HUD (decoupled from the Telemetry HUD, which uses F2/F5)
 ///   F4   Stop / silence all
-///   F5   Demo: rain ambient
-///   F6   Demo: storm
-///   F7   Demo: lightning
 ///   F8   Demo: scan return
 ///   F9   Demo: predator strike
 ///   F10  Demo: portal entry
+/// (Rain/storm/lightning are produced by the real weather keys 7/8/9/0, not duplicated here.)
 ///
 /// Auto-fires haptics for gameplay events that lacked them: quest progress,
 /// quest completion, portal trigger entry, interaction-prompt rising edge.
@@ -52,7 +50,7 @@ public sealed class HapticDemoConsole : MonoBehaviour
     private Transform cachedPlayer;
     private float nextPlayerScanTime;
     private bool wasInteractionPromptShown;
-    private bool hudVisible = true;
+    private bool hudVisible = false;
     private bool stylesBuilt;
 
     private GUIStyle titleStyle;
@@ -74,7 +72,9 @@ public sealed class HapticDemoConsole : MonoBehaviour
 
     private void Start()
     {
-        hudVisible = PlayerPrefs.GetInt("haptic_demo_visible", 1) == 1;
+        // Always start hidden — it's an instructor/debug surface. Toggle per session with F3.
+        // (Deliberately ignores any stale saved preference so the demo screen is clean.)
+        hudVisible = false;
 
         QuestManager.QuestStateChanged += OnQuestStateChanged;
         QuestManager.QuestCompleted += OnQuestCompleted;
@@ -98,14 +98,14 @@ public sealed class HapticDemoConsole : MonoBehaviour
             PlayerPrefs.SetInt("haptic_demo_visible", hudVisible ? 1 : 0);
         }
 
-        // Demo emit hotkeys
-        if (kb[Key.F4].wasPressedThisFrame) ResonanceHapticBridge.Stop();
-        if (kb[Key.F5].wasPressedThisFrame) DemoRainAmbient();
-        if (kb[Key.F6].wasPressedThisFrame) DemoStorm();
-        if (kb[Key.F7].wasPressedThisFrame) DemoLightning();
-        if (kb[Key.F8].wasPressedThisFrame) DemoScanReturn();
-        if (kb[Key.F9].wasPressedThisFrame) DemoPredatorStrike();
-        if (kb[Key.F10].wasPressedThisFrame) DemoPortalEntry();
+        // Haptic-pattern test emits (device only — no world change). Each flashes its
+        // row so the pattern is visible without the physical device.
+        // Note: rain / storm / lightning haptics are produced by the real weather keys
+        // 7/8/9/0, so they are intentionally NOT duplicated here.
+        if (kb[Key.F4].wasPressedThisFrame)  { ResonanceHapticBridge.Stop();     FlashRow("F4");  }
+        if (kb[Key.F8].wasPressedThisFrame)  { DemoScanReturn();                  FlashRow("F8");  }
+        if (kb[Key.F9].wasPressedThisFrame)  { DemoPredatorStrike();              FlashRow("F9");  }
+        if (kb[Key.F10].wasPressedThisFrame) { DemoPortalEntry();                 FlashRow("F10"); }
 
         // Directional sense — tap, then hold-for-Geiger
         for (int i = 0; i < SenseKeys.Length; i++)
@@ -477,10 +477,10 @@ public sealed class HapticDemoConsole : MonoBehaviour
         float lineH = 16f;
         float rowH = 18f;
 
-        int totalLines = 2                  // header
-                         + 1 + slots.Length // sense section
-                         + 1 + 7            // demo section
-                         + 1;               // auto-wired footer
+        // Minimal panel: title + a short status line. The instructor-only directional-sense
+        // (G/H/J/N) and pattern-test (F4/F8/F9/F10) listings were removed from the on-screen
+        // map to keep the demo screen clean; those keys still function silently if needed.
+        int totalLines = 3; // header + subtitle + auto-wired status
         float panelH = 10f + totalLines * rowH + 10f;
 
         Rect panel = new Rect(x, y, w, panelH);
@@ -491,29 +491,8 @@ public sealed class HapticDemoConsole : MonoBehaviour
         GUI.Label(new Rect(x + 12f, cy, w - 24f, lineH), "HAPTIC DEMO CONSOLE", titleStyle);
         GUI.Label(new Rect(x + w - 92f, cy, 80f, lineH), "[F3 hide]", dimStyle);
         cy += rowH;
-        GUI.Label(new Rect(x + 12f, cy, w - 24f, lineH), "Single-object haptic test surface.", dimStyle);
+        GUI.Label(new Rect(x + 12f, cy, w - 24f, lineH), "Auto-wired gameplay haptics — no manual keys.", dimStyle);
         cy += rowH;
-
-        GUI.Label(new Rect(x + 12f, cy, w - 24f, lineH), "── Directional Sense (hold = Geiger) ──", headerStyle);
-        cy += rowH;
-        for (int i = 0; i < slots.Length; i++)
-        {
-            GUI.Label(new Rect(x + 12f, cy, 26f, lineH), KeyLabel(SenseKeys[i]), keyStyle);
-            GUI.Label(new Rect(x + 42f, cy, 130f, lineH), SenseLabels[i], labelStyle);
-            string report = string.IsNullOrEmpty(slots[i].LastReport) ? "—" : slots[i].LastReport;
-            GUI.Label(new Rect(x + 174f, cy, w - 186f, lineH), report, dimStyle);
-            cy += rowH;
-        }
-
-        GUI.Label(new Rect(x + 12f, cy, w - 24f, lineH), "── Demo emit ──", headerStyle);
-        cy += rowH;
-        DrawDemoRow(x, ref cy, lineH, "F4", "Stop / silence all");
-        DrawDemoRow(x, ref cy, lineH, "F5", "Rain ambient");
-        DrawDemoRow(x, ref cy, lineH, "F6", "Storm");
-        DrawDemoRow(x, ref cy, lineH, "F7", "Lightning");
-        DrawDemoRow(x, ref cy, lineH, "F8", "Scan return (forward)");
-        DrawDemoRow(x, ref cy, lineH, "F9", "Predator strike");
-        DrawDemoRow(x, ref cy, lineH, "F10", "Portal entry");
 
         Transform player = cachedPlayer;
         string playerStatus = player != null ? "player ✓" : "player —";
@@ -521,9 +500,32 @@ public sealed class HapticDemoConsole : MonoBehaviour
             $"Auto: quests ✓  portal ✓  prompt ✓   {playerStatus}", dimStyle);
     }
 
+    // Brief on-screen flash state so the user sees feedback even without the haptic device.
+    private string _flashRow;
+    private float  _flashUntil;
+    private const float FlashDuration = 0.35f;
+
+    private void FlashRow(string key)
+    {
+        _flashRow   = key;
+        _flashUntil = Time.unscaledTime + FlashDuration;
+    }
+
     private void DrawDemoRow(float x, ref float cy, float lineH, string key, string text)
     {
         const float rowH = 18f;
+        bool flashing = _flashRow == key && Time.unscaledTime < _flashUntil;
+
+        if (flashing)
+        {
+            // Highlight background pulse
+            float t = 1f - Mathf.Clamp01((_flashUntil - Time.unscaledTime) / FlashDuration);
+            Color prev = GUI.color;
+            GUI.color = new Color(0.95f, 0.85f, 0.30f, 0.55f * (1f - t));
+            GUI.DrawTexture(new Rect(x + 8f, cy - 1f, 380f, rowH), Texture2D.whiteTexture);
+            GUI.color = prev;
+        }
+
         GUI.Label(new Rect(x + 12f, cy, 28f, lineH), key, keyStyle);
         GUI.Label(new Rect(x + 44f, cy, 320f, lineH), text, labelStyle);
         cy += rowH;

@@ -22,6 +22,21 @@ public class MinimapWaypointSystem : MonoBehaviour
     public bool drawFullMapOverlay = true;
     public int fullMapTextureSize = 1536;
 
+    [Header("Zoom (scroll wheel over minimap)")]
+    [Tooltip("Smallest (most zoomed-in) ortho size.")]
+    public float minZoomOrthoSize = 15f;
+    [Tooltip("Largest (most zoomed-out) ortho size, before full-map overlay takes over.")]
+    public float maxZoomOrthoSize = 55f;
+    [Tooltip("How many ortho-size units one scroll notch changes.")]
+    public float zoomStep = 6f;
+    [Tooltip("Smoothing time, in seconds, for the lerp between current and target zoom.")]
+    public float zoomSmoothing = 0.15f;
+    [Tooltip("In an FPS the cursor is locked to screen-centre, so 'cursor over minimap' is never true. " +
+             "Default true: scroll wheel always zooms the minimap. Also bound to [ and ] keys.")]
+    public bool zoomAnywhere = true;
+    private float zoomTargetOrthoSize = -1f; // -1 means "use camera's current"
+    private float zoomVelocity;
+
     [Header("Labels")]
     [Tooltip("Font size of waypoint name labels.")]
     public float labelFontSize = 11f;
@@ -56,6 +71,7 @@ public class MinimapWaypointSystem : MonoBehaviour
     private bool savedCameraAllowMSAA;
     private bool savedCameraForceIntoRenderTexture;
     private bool savedCameraState;
+
 
     void Awake()
     {
@@ -202,6 +218,12 @@ public class MinimapWaypointSystem : MonoBehaviour
 
         if (player == null || minimapCamera == null) return;
 
+        // Zoom: minimap when closed, full map when open.
+        if (!fullMapOpen)
+            UpdateZoom();
+        else
+            UpdateFullMapZoom();
+
         foreach (var kv in waypoints)
         {
             var wp = kv.Value;
@@ -281,6 +303,117 @@ public class MinimapWaypointSystem : MonoBehaviour
             wp.uiLabel.rectTransform.anchoredPosition = uiOffset + new Vector2(0f, labelYOffset);
     }
 
+    // ── Zoom (scroll-wheel) ──────────────────────────────────────────────────
+
+    private void UpdateZoom()
+    {
+        if (zoomTargetOrthoSize <= 0f) zoomTargetOrthoSize = minimapCamera.orthographicSize;
+
+        // Scroll wheel (always active — FPS cursor is locked so over-minimap test never passes).
+        Mouse mouse = Mouse.current;
+        if (mouse != null)
+        {
+            float scrollY = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scrollY) > 0.01f && (zoomAnywhere || CursorOverMinimap()))
+            {
+                float dir = scrollY > 0f ? -1f : 1f; // up = zoom in
+                zoomTargetOrthoSize = Mathf.Clamp(zoomTargetOrthoSize + dir * zoomStep,
+                                                   minZoomOrthoSize, maxZoomOrthoSize);
+            }
+        }
+
+        // Keyboard fallback: [ zooms in, ] zooms out.
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.leftBracketKey.wasPressedThisFrame)
+                zoomTargetOrthoSize = Mathf.Clamp(zoomTargetOrthoSize - zoomStep, minZoomOrthoSize, maxZoomOrthoSize);
+            if (kb.rightBracketKey.wasPressedThisFrame)
+                zoomTargetOrthoSize = Mathf.Clamp(zoomTargetOrthoSize + zoomStep, minZoomOrthoSize, maxZoomOrthoSize);
+        }
+
+        // Smoothly approach the target.
+        minimapCamera.orthographicSize = Mathf.SmoothDamp(
+            minimapCamera.orthographicSize, zoomTargetOrthoSize,
+            ref zoomVelocity, Mathf.Max(0.01f, zoomSmoothing));
+    }
+
+    [Header("Full-map zoom + pan")]
+    public float fullMapMinOrtho = 45f;
+    public float fullMapMaxOrtho = 150f;
+    public float fullMapZoomStep = 12f;
+    public float fullMapPanSpeed = 60f; // metres/sec for arrow-key pan
+
+    private Vector3 _fullMapCenter;   // world XZ the map is centred on
+    private float   _fullMapCamY;     // captured camera height while open
+    private bool    _fullMapCaptured;
+    private Vector3 _savedCamLocalPos; // camera local pose to restore on close
+
+    // Scroll/[ ] zoom + middle-drag / arrow-key pan for the big map. The full-map
+    // camera renders live while open, so we reposition + resize it each frame.
+    private void UpdateFullMapZoom()
+    {
+        // Capture centre + height the first frame the map is open.
+        if (!_fullMapCaptured)
+        {
+            _fullMapCenter   = player != null ? player.position : minimapCamera.transform.position;
+            _fullMapCamY     = minimapCamera.transform.position.y;
+            _fullMapCaptured = true;
+        }
+
+        // ── Zoom ──
+        float target = minimapCamera.orthographicSize;
+        Mouse mouse = Mouse.current;
+        if (mouse != null)
+        {
+            float s = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(s) > 0.01f)
+                target += (s > 0f ? -1f : 1f) * fullMapZoomStep;
+        }
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.leftBracketKey.wasPressedThisFrame)  target -= fullMapZoomStep;
+            if (kb.rightBracketKey.wasPressedThisFrame) target += fullMapZoomStep;
+        }
+        target = Mathf.Clamp(target, fullMapMinOrtho, fullMapMaxOrtho);
+        minimapCamera.orthographicSize = Mathf.MoveTowards(
+            minimapCamera.orthographicSize, target, 120f * Time.unscaledDeltaTime);
+        fullMapOrthographicSize = minimapCamera.orthographicSize;
+
+        // ── Pan ── middle-mouse drag (scaled by zoom) or arrow keys.
+        float ortho = minimapCamera.orthographicSize;
+        if (mouse != null && mouse.middleButton.isPressed)
+        {
+            Vector2 d = mouse.delta.ReadValue();
+            float metresPerPixel = (ortho * 2f) / Mathf.Max(1f, Screen.height);
+            _fullMapCenter.x -= d.x * metresPerPixel;
+            _fullMapCenter.z -= d.y * metresPerPixel;
+        }
+        if (kb != null)
+        {
+            float step = fullMapPanSpeed * Time.unscaledDeltaTime;
+            if (kb.leftArrowKey.isPressed)  _fullMapCenter.x -= step;
+            if (kb.rightArrowKey.isPressed) _fullMapCenter.x += step;
+            if (kb.downArrowKey.isPressed)  _fullMapCenter.z -= step;
+            if (kb.upArrowKey.isPressed)    _fullMapCenter.z += step;
+        }
+
+        // Reposition the camera (overrides the parent-follow for the render).
+        minimapCamera.transform.position = new Vector3(_fullMapCenter.x, _fullMapCamY, _fullMapCenter.z);
+    }
+
+    private bool CursorOverMinimap()
+    {
+        if (minimapRect == null || Mouse.current == null) return false;
+        Vector2 mp = Mouse.current.position.ReadValue();
+        Camera uiCam = null; // Screen Space - Overlay needs null camera here
+        Canvas canvas = minimapRect.GetComponentInParent<Canvas>();
+        if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+            uiCam = canvas.worldCamera;
+        return RectTransformUtility.RectangleContainsScreenPoint(minimapRect, mp, uiCam);
+    }
+
     private void SetFullMapOpen(bool open)
     {
         if (minimapCamera == null)
@@ -292,6 +425,10 @@ public class MinimapWaypointSystem : MonoBehaviour
         {
             HideRuntimeMapUi();
             SaveMapCameraState();
+            // Remember the camera's local pose so panning the big map doesn't leave the
+            // (parented) minimap camera offset from the player after closing.
+            _savedCamLocalPos = minimapCamera.transform.localPosition;
+            _fullMapCaptured  = false;
             savedOrthographicSize = minimapCamera.orthographicSize;
             savedMapTexture = minimapCamera.targetTexture;
             if (fullMapTexture == null)
@@ -326,6 +463,9 @@ public class MinimapWaypointSystem : MonoBehaviour
                 minimapCamera.orthographicSize = savedOrthographicSize;
             if (minimapCamera != null && savedMapTexture != null)
                 minimapCamera.targetTexture = savedMapTexture;
+            // Restore the camera's local pose so the small minimap re-centres on the player.
+            minimapCamera.transform.localPosition = _savedCamLocalPos;
+            _fullMapCaptured = false;
             RestoreMapCameraState();
             ReleaseFullMapTexture();
         }
@@ -437,8 +577,7 @@ public class MinimapWaypointSystem : MonoBehaviour
         if (minimapCamera == null)
             return;
 
-        if (player != null)
-            DrawWorldMarker(mapRect, player.position, new Color(0.25f, 0.65f, 1f, 1f), "P", 13f);
+        // Player position is shown by the character model rendered by the minimap camera.
 
         AnimalEcosystemDemoAgent[] agents = FindObjectsByType<AnimalEcosystemDemoAgent>(FindObjectsSortMode.None);
         for (int i = 0; i < agents.Length; i++)
@@ -465,7 +604,21 @@ public class MinimapWaypointSystem : MonoBehaviour
             };
             DrawWorldMarker(mapRect, agent.transform.position, color, label, agent.Role == AnimalEcosystemRole.Predator ? 11f : 8f);
         }
+
+        // Quest NPCs + portal — revealed on the big map once the Field Survey is solved.
+        if (ResonanceSurveyQuest.NpcsRevealed)
+        {
+            foreach (var npc in Npc.All)
+            {
+                if (npc == null || !npc.showOnMinimap) continue;
+                DrawWorldMarker(mapRect, npc.transform.position, new Color(1f, 0.85f, 0.25f, 1f), "!", 11f);
+            }
+            GameObject portal = GameObject.Find("Portal");
+            if (portal != null)
+                DrawWorldMarker(mapRect, portal.transform.position, new Color(0.5f, 0.85f, 1f, 1f), "P", 12f);
+        }
     }
+
 
     private void DrawWorldMarker(Rect mapRect, Vector3 worldPosition, Color color, string label, float size)
     {

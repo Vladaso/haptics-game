@@ -180,6 +180,10 @@ public sealed class EcosystemWaterInteractionController : MonoBehaviour
         }
     }
 
+    [Tooltip("When on, prints once-per-second [Water] diagnostics to the console. " +
+             "Off by default — it otherwise floods the console and buries real errors.")]
+    [SerializeField] private bool verboseWaterLogging = false;
+
     private float nextWaterDebugTime;
 
     private void ApplyWaterHaptics()
@@ -187,7 +191,7 @@ public sealed class EcosystemWaterInteractionController : MonoBehaviour
         if (followCamera == null || Time.time < nextWaterHapticTime)
             return;
 
-        bool doDebug = Time.time >= nextWaterDebugTime;
+        bool doDebug = verboseWaterLogging && Time.time >= nextWaterDebugTime;
         if (doDebug) nextWaterDebugTime = Time.time + 1f;
 
         if (!lastWaterDetected)

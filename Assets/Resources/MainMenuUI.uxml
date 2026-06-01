@@ -5,7 +5,7 @@
 
         <!-- ── Main panel (title + buttons) ── -->
         <ui:VisualElement name="MainPanel" style="display: flex; flex-direction: column; align-items: center;">
-            <ui:Label text="Stylized Haptics Game" class="main-title" style="text-overflow: clip; -unity-text-outline-width: 0; text-shadow: 5px 4px 3px rgba(0, 0, 0, 0.9); letter-spacing: 4px; color: rgb(255, 255, 255); flex-grow: 0;"/>
+            <ui:Label text="Echo" class="main-title" style="text-overflow: clip; -unity-text-outline-width: 0; text-shadow: 5px 4px 3px rgba(0, 0, 0, 0.9); letter-spacing: 4px; color: rgb(255, 255, 255); flex-grow: 0;"/>
             <ui:VisualElement class="menu-panel" style="border-top-left-radius: 50px; border-top-right-radius: 50px; border-bottom-right-radius: 50px; border-bottom-left-radius: 50px; background-color: rgba(16, 10, 4, 0.68); padding-bottom: 10px; padding-top: 10px; width: 529px;">
                 <ui:VisualElement name="ButtonGroup" style="width: 350px;">
                     <ui:VisualElement class="ornament-row" style="height: 0;">

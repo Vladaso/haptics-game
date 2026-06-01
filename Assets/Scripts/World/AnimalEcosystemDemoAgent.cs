@@ -42,6 +42,8 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
     private float idleUntil;
     private float nextFootstepPulseTime;
     private float fear;
+    private float curiosity;          // approach/avoid drive — competes with fear
+    private string fearCause = "calm"; // dominant driver of current fear, for the stats overlay
     private float stuckTime;
     private string decisionLabel = "initialising";
     private string homeLabel = "habitat";
@@ -87,6 +89,8 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
     public Vector3 Home => home;
     public string DecisionLabel => decisionLabel;
     public float Fear => fear;
+    public float Curiosity => curiosity;
+    public string FearCause => fearCause;
     public bool IsFleeing => state == AnimalState.Flee;
     public bool IsSheltering => state == AnimalState.Shelter;
     public bool IsHunting => state == AnimalState.Stalk || state == AnimalState.Inspect;
@@ -176,7 +180,9 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         if (Time.time >= nextDecisionTime)
         {
             nextDecisionTime = Time.time + DecisionInterval;
+            AnimalState before = state;
             Decide();
+            EmitVisualOnTransition(before, state);
         }
 
         Move();
@@ -387,10 +393,13 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             lastKnownPreyPosition = prey.transform.position;
             lastSeenPreyTime = Time.time;
             state = AnimalState.Stalk;
-            running = preyDistance > PredatorStrikeDistance && preyDistance < 28f;
-            destination = PickNearWalkablePoint(PredatorPursuitPoint(prey, preyDistance), running ? 1.4f : 3.2f);
-            stateUntil = Time.time + Random.Range(1.0f, 1.8f);
-            decisionReason = preyDistance <= PredatorStrikeDistance ? "hold strike distance" : running ? "chase visible prey" : "stalk visible prey";
+            // Aggressive pursuit: sprint at almost any non-strike distance so the
+            // player sees a visible chase. Previously only ran within a narrow band.
+            running = preyDistance > PredatorStrikeDistance && preyDistance < 45f;
+            destination = PickNearWalkablePoint(PredatorPursuitPoint(prey, preyDistance), running ? 1.0f : 2.2f);
+            // Shorter committed-state so the tiger re-targets as prey turns/flees.
+            stateUntil = Time.time + Random.Range(0.5f, 1.0f);
+            decisionReason = preyDistance <= PredatorStrikeDistance ? "strike range" : running ? "chase visible prey" : "stalk visible prey";
             targetLabel = prey.homeLabel;
             decisionLabel = $"{state} | {decisionReason} | target prey | {homeLabel}";
             return;
@@ -451,6 +460,7 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         AnimalEcosystemScenario scenario = AnimalEcosystemDemoSpawner.CurrentScenario;
         AnimalEcosystemDemoAgent predator = FindNearestPredator();
         float predatorDistance = predator != null ? Vector3.Distance(transform.position, predator.transform.position) : float.PositiveInfinity;
+        float playerDistance = player != null ? Vector3.Distance(transform.position, player.position) : float.PositiveInfinity;
         float awareness = role == AnimalEcosystemRole.Skittish ? 50f : 40f;
         float panicDistance = role == AnimalEcosystemRole.Skittish ? 27f : 19f;
         float predatorFear = predator != null ? 1f - Mathf.Clamp01(predatorDistance / awareness) : 0f;
@@ -478,6 +488,19 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         float targetFear = Mathf.Clamp01(Mathf.Max(Mathf.Max(Mathf.Max(predatorFear, playerFear), scenarioFear), herdFear) + stormFear);
         fear = Mathf.MoveTowards(fear, targetFear, DecisionInterval * (targetFear > fear ? 2.4f : 1.25f));
 
+        // Identify the dominant driver of fear so the stats overlay can explain "why".
+        float maxDriver = Mathf.Max(Mathf.Max(predatorFear, playerFear), Mathf.Max(stormFear, herdFear));
+        if (fear < 0.12f)                              fearCause = "calm";
+        else if (maxDriver == predatorFear && predator != null) fearCause = $"PREDATOR {predatorDistance:0}m";
+        else if (maxDriver == playerFear)              fearCause = $"PLAYER {playerDistance:0}m";
+        else if (maxDriver == herdFear)                fearCause = "HERD alarm";
+        else                                           fearCause = "STORM";
+
+        // Curiosity drive (approach/avoid): rises when a player lingers nearby AND the
+        // animal is calm; decays otherwise. Grazers act on it by approaching to inspect.
+        bool playerCalmNearby = player != null && playerDistance < 12f && fear < 0.18f;
+        curiosity = Mathf.Clamp01(curiosity + (playerCalmNearby ? 0.30f : -0.45f) * DecisionInterval);
+
         if (scenario == AnimalEcosystemScenario.Recovery)
         {
             fear = Mathf.MoveTowards(fear, 0f, DecisionInterval * 1.5f);
@@ -494,7 +517,11 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             }
         }
 
-        if (scenario == AnimalEcosystemScenario.Shelter || sample.Storm > 0.58f)
+        // An imminent predator overrides everything else (storm sheltering included) —
+        // a deer with a tiger 4m away must run, not stand in the shelter pose.
+        bool immediateThreat = predator != null && predatorDistance < panicDistance;
+
+        if (!immediateThreat && (scenario == AnimalEcosystemScenario.Shelter || sample.Storm > 0.58f))
         {
             state = AnimalState.Shelter;
             running = role == AnimalEcosystemRole.Skittish || sample.Storm > 0.72f;
@@ -508,7 +535,6 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
 
         bool skittishFlee = role == AnimalEcosystemRole.Skittish && fear > 0.20f;
         bool grazerPanic  = role == AnimalEcosystemRole.Grazer   && fear > 0.50f;
-        bool immediateThreat = predator != null && predatorDistance < panicDistance;
         if (immediateThreat || skittishFlee || grazerPanic)
         {
             Vector3 threatOrigin = predator != null ? predator.transform.position
@@ -526,15 +552,27 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             if (toShelter.sqrMagnitude > 0.1f)
                 toShelter.Normalize();
             Vector3 lateral = Vector3.Cross(Vector3.up, away) * Random.Range(-0.55f, 0.55f);
-            Vector3 escape = (away * 0.62f + toShelter * 0.58f + lateral + personalScatter.normalized * 0.18f).normalized;
-            destination = fear > 0.70f
-                ? PickNearWalkablePoint(shelterPoint + personalScatter, 10.5f)
-                : PickDirectionalWalkablePoint(escape, Mathf.Lerp(10f, 20f, fear));
+            // When a predator is imminent, flee straight AWAY (with lateral jink) so the
+            // deer never routes toward a fixed shelter point that may sit past the predator
+            // or in an unreachable spot. Only use the shelter point for storm/ordered panic
+            // when there is NO close predator.
+            if (immediateThreat)
+            {
+                Vector3 panicDir = (away + lateral).normalized;
+                destination = PickDirectionalWalkablePoint(panicDir, Mathf.Lerp(12f, 22f, fear));
+            }
+            else
+            {
+                Vector3 escape = (away * 0.62f + toShelter * 0.58f + lateral + personalScatter.normalized * 0.18f).normalized;
+                destination = fear > 0.70f
+                    ? PickNearWalkablePoint(shelterPoint + personalScatter, 10.5f)
+                    : PickDirectionalWalkablePoint(escape, Mathf.Lerp(10f, 20f, fear));
+            }
             state = AnimalState.Flee;
             running = fear > 0.28f || immediateThreat;
             stateUntil = Time.time + Random.Range(1.3f, 2.5f);
-            decisionReason = immediateThreat ? "panic" : playerFear > 0.08f ? "player pressure" : "avoid threat";
-            targetLabel = fear > 0.70f ? "ShelterGrove" : "escape vector";
+            decisionReason = immediateThreat ? $"flee PREDATOR {predatorDistance:0}m" : playerFear > 0.08f ? "player pressure" : "avoid threat";
+            targetLabel = immediateThreat ? "escape vector" : fear > 0.70f ? "ShelterGrove" : "escape vector";
             decisionLabel = $"{state} | {decisionReason} | shelter";
             return;
         }
@@ -548,6 +586,22 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
             decisionReason = predatorFear > playerFear ? "predator heard" : "player approach";
             targetLabel = "watch";
             decisionLabel = $"{state} | {decisionReason} | watch";
+            return;
+        }
+
+        // Curiosity (grazers only): when calm and curious, approach the player to
+        // investigate before resuming — the "approach" half of approach/avoid.
+        if (role == AnimalEcosystemRole.Grazer && player != null
+            && curiosity > 0.6f && fear < 0.15f && playerDistance > 3f && playerDistance < 12f)
+        {
+            state = AnimalState.Inspect;
+            running = false;
+            destination = PickNearWalkablePoint(player.position, 3.0f);
+            threatFocusPoint = player.position;
+            stateUntil = Time.time + Random.Range(1.0f, 1.8f);
+            decisionReason = "curious approach";
+            targetLabel = "player";
+            decisionLabel = $"Inspect — curious (cur {curiosity:0.0})";
             return;
         }
 
@@ -644,26 +698,33 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
     {
         AnimalEcosystemScenario scenario = AnimalEcosystemDemoSpawner.CurrentScenario;
         AnimalEcosystemDemoAgent predator = FindNearestPredator();
-        if (scenario != AnimalEcosystemScenario.Stable && predator != null && Vector3.Distance(transform.position, predator.transform.position) < 58f)
+
+        // Resolve the owner first (nearest player) so the warn check below can use it.
+        Transform nearestOwner = FindNearestPlayer();
+        if (nearestOwner != null)
+            player = nearestOwner;
+
+        // Only warn when a predator is genuinely close to the dog OR its owner.
+        // (Previously this fired at 58m — the whole map — so with the default Threat
+        // scenario + two tigers the dog warned constantly and never followed.)
+        const float WarnRadius = 16f;
+        bool predatorNearDog   = predator != null && Vector3.Distance(transform.position, predator.transform.position) < WarnRadius;
+        bool predatorNearOwner = predator != null && player != null && Vector3.Distance(player.position, predator.transform.position) < WarnRadius;
+        if (predator != null && (predatorNearDog || predatorNearOwner))
         {
             state = AnimalState.Warn;
             running = false;
             destination = transform.position;
             threatFocusPoint = predator.transform.position;
-            stateUntil = Time.time + 1.2f;
+            stateUntil = Time.time + 1.0f;
             fear = Mathf.MoveTowards(fear, 0.55f, DecisionInterval);
-            decisionReason = "warn";
+            decisionReason = $"predator {Vector3.Distance(transform.position, predator.transform.position):0}m";
             targetLabel = "predator";
-            decisionLabel = $"{state} | warns toward predator";
+            decisionLabel = $"Warn — {decisionReason}";
             return;
         }
 
         fear = Mathf.MoveTowards(fear, sample.Storm * 0.2f, DecisionInterval * 0.6f);
-
-        // Re-evaluate nearest player every decision so Companion switches when someone walks closer.
-        Transform nearest = FindNearestPlayer();
-        if (nearest != null)
-            player = nearest;
 
         float playerDistance = player != null ? Vector3.Distance(transform.position, player.position) : float.PositiveInfinity;
         if (player != null && playerDistance > 4.5f)
@@ -943,6 +1004,14 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         face.y = 0f;
         if (face.sqrMagnitude > 0.08f)
             transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(face), degreesPerSecond * Time.deltaTime);
+    }
+
+    // Previously emitted expanding sound-propagation rings on panic/stalk transitions, but
+    // with a whole herd moving they read as constant visual noise rather than a useful cue,
+    // so they're disabled. (The scanner still emits its own localized ping ring.) Kept as a
+    // no-op so the state machine's transition hook stays intact and can be re-enabled later.
+    private void EmitVisualOnTransition(AnimalState before, AnimalState after)
+    {
     }
 
     private void EmitMovementHaptics()
@@ -1319,10 +1388,24 @@ public sealed class AnimalEcosystemDemoAgent : NetworkBehaviour
         else
             stuckTime = Mathf.Max(0f, stuckTime - Time.deltaTime * 1.6f);
 
-        if (stuckTime > 1.1f)
+        if (stuckTime > 0.9f)
         {
-            destination = PickHomePoint();
-            stuckTime = 0f;
+            // Pick a random lateral dash direction (perpendicular to current facing,
+            // randomly chosen +/-). This breaks corner/edge sticking that simply
+            // re-picking home cannot solve when home is also blocked.
+            Vector3 lateral = Vector3.Cross(Vector3.up, transform.forward).normalized
+                              * (Random.value < 0.5f ? 1f : -1f);
+            Vector3 dashTarget = transform.position + lateral * Random.Range(3f, 6f)
+                                                       + transform.forward * Random.Range(-1.5f, 1.5f);
+            // Snap to walkable point if we can; otherwise just commit to the offset.
+            if (TryGrounded(dashTarget, out Vector3 grounded, out _))
+                destination = grounded;
+            else
+                destination = dashTarget;
+
+            stuckTime    = 0f;
+            stateUntil   = Time.time + 1.5f;   // hold the new destination briefly
+            running      = true;
         }
 
         lastPosition = transform.position;

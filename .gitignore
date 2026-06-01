@@ -81,3 +81,10 @@ crashlytics-build.properties
 # this from the embedded package. Real ithappy content lives in Assets/External/.
 /[Aa]ssets/ithappy/
 /[Aa]ssets/ithappy.meta
+
+# Visual Studio auto-generated component manifest (regenerated per machine).
+.vsconfig
+
+# Unity scene crash-recovery folder (auto-generated when the editor recovers a scene).
+/[Aa]ssets/_[Rr]ecovery/
+/[Aa]ssets/_[Rr]ecovery.meta

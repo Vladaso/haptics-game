@@ -8,6 +8,14 @@ public class ResonancePointCloudView : MonoBehaviour
     private const int MaxScreenSpacePoints = 90;
     private const int MaxEvidenceMarks = 128;
     private const int MaxEvidenceTrails = 256;
+    // Motion trails (the fading "where did it walk" ribbons) are an opt-in overlay — they
+    // get visually fuzzy with 20 agents on screen, so they default OFF and are toggled with T.
+    // When on, only the nearest few agents draw trails, to keep it legible.
+    private const int TrailAgentLimit = 5;
+
+    /// Opt-in: animal motion-trail tracing. Off by default; toggled by the probe (T key).
+    public static bool ShowMotionTrails { get; private set; }
+    public static void ToggleMotionTrails() => ShowMotionTrails = !ShowMotionTrails;
     private const float PointLifetimeSeconds = 3.8f;
     private const float SweepSeconds = 1.35f;
     private const float OverlayFadeSpeed = 4.2f;
@@ -22,6 +30,7 @@ public class ResonancePointCloudView : MonoBehaviour
     private readonly List<EvidenceTrail> evidenceTrails = new(MaxEvidenceTrails);
     private readonly Dictionary<int, Vector3> previousEvidencePositions = new();
     private readonly Vector3[] animalTraceBuffer = new Vector3[32];
+    private readonly List<float> trailDistanceScratch = new(32);
 
     private MeshFilter filter;
     private Mesh mesh;
@@ -168,7 +177,8 @@ public class ResonancePointCloudView : MonoBehaviour
             GUI.DrawTexture(new Rect(0f, y, Screen.width, 1f), Texture2D.whiteTexture);
 
         DrawPulseSweepOverlay();
-        DrawEvidenceTrails();
+        if (ShowMotionTrails)
+            DrawEvidenceTrails();
         DrawScreenSpaceReconstruction();
         DrawEvidenceOverlay();
         GUI.color = previous;
@@ -382,6 +392,11 @@ public class ResonancePointCloudView : MonoBehaviour
     {
         AnimalEcosystemDemoAgent[] agents = FindObjectsByType<AnimalEcosystemDemoAgent>(FindObjectsSortMode.None);
         bool traceMode = mode == ResonanceScanMode.Depth;
+
+        // Trails are opt-in (T). When on, only the nearest few agents draw a ribbon so the
+        // overlay stays readable instead of turning into spaghetti.
+        float trailCutoffSqr = ShowMotionTrails ? NearestTrailCutoffSqr(agents, origin, range) : -1f;
+
         for (int i = 0; i < agents.Length; i++)
         {
             AnimalEcosystemDemoAgent agent = agents[i];
@@ -398,6 +413,8 @@ public class ResonancePointCloudView : MonoBehaviour
             if (!traceMode && flatToAgent.sqrMagnitude > 0.01f && Vector3.Dot(flatToAgent.normalized, forward) < -0.18f)
                 continue;
 
+            bool drawTrail = ShowMotionTrails && toAgent.sqrMagnitude <= trailCutoffSqr;
+
             float intensity = Mathf.Clamp01(0.35f + agent.Fear * 0.55f);
             if (agent.Role == AnimalEcosystemRole.Predator)
                 intensity = agent.IsHunting ? 1f : 0.78f;
@@ -410,21 +427,24 @@ public class ResonancePointCloudView : MonoBehaviour
             int traceCount = agent.CopyRecentTrace(animalTraceBuffer, agent.Role == AnimalEcosystemRole.Predator ? 16f : 12f);
             if (traceCount >= 2)
             {
-                int step = Mathf.Max(1, traceCount / 8);
-                for (int t = step; t < traceCount; t += step)
+                if (drawTrail)
                 {
-                    Vector3 start = animalTraceBuffer[Mathf.Max(0, t - step)] + Vector3.up * 0.34f;
-                    Vector3 end = animalTraceBuffer[t] + Vector3.up * 0.34f;
-                    float ageWeight = t / Mathf.Max(1f, traceCount - 1f);
-                    bool isTerminal = (t + step) >= traceCount;
-                    AddEvidenceTrail(
-                        start,
-                        end,
-                        EvidenceColorFor(agent),
-                        intensity * Mathf.Lerp(0.42f, 1f, ageWeight),
-                        agent.Role == AnimalEcosystemRole.Predator ? 7.5f : traceMode ? 5.2f : 4.0f,
-                        agent.Role == AnimalEcosystemRole.Predator || agent.IsFleeing || traceMode ? 16.0f : 9.0f,
-                        isTerminal);
+                    int step = Mathf.Max(1, traceCount / 6);
+                    for (int t = step; t < traceCount; t += step)
+                    {
+                        Vector3 start = animalTraceBuffer[Mathf.Max(0, t - step)] + Vector3.up * 0.34f;
+                        Vector3 end = animalTraceBuffer[t] + Vector3.up * 0.34f;
+                        float ageWeight = t / Mathf.Max(1f, traceCount - 1f);
+                        bool isTerminal = (t + step) >= traceCount;
+                        AddEvidenceTrail(
+                            start,
+                            end,
+                            EvidenceColorFor(agent),
+                            intensity * Mathf.Lerp(0.30f, 1f, ageWeight),
+                            agent.Role == AnimalEcosystemRole.Predator ? 4.5f : traceMode ? 3.6f : 2.6f,
+                            agent.Role == AnimalEcosystemRole.Predator || agent.IsFleeing || traceMode ? 6.0f : 4.0f,
+                            isTerminal);
+                    }
                 }
 
                 direction = animalTraceBuffer[traceCount - 1] - animalTraceBuffer[Mathf.Max(0, traceCount - 3)];
@@ -443,8 +463,8 @@ public class ResonancePointCloudView : MonoBehaviour
                         direction.Normalize();
 
                     float moved = Vector3.Distance(previous, position);
-                    if (moved > 0.22f)
-                        AddEvidenceTrail(previous, position, EvidenceColorFor(agent), intensity, agent.Role == AnimalEcosystemRole.Predator ? 7.0f : 3.6f, 8.5f, isTerminal: true);
+                    if (drawTrail && moved > 0.22f)
+                        AddEvidenceTrail(previous, position, EvidenceColorFor(agent), intensity, agent.Role == AnimalEcosystemRole.Predator ? 4.0f : 2.4f, 4.0f, isTerminal: true);
                 }
 
                 previousEvidencePositions[id] = position;
@@ -479,6 +499,29 @@ public class ResonancePointCloudView : MonoBehaviour
             point += HashVector(agentIndex * 311 + p * 53) * 0.025f;
             AddThermalPoint(point, color, origin, range, distance, intensity, size);
         }
+    }
+
+    // Squared distance of the TrailAgentLimit-th nearest in-range agent. Agents within this
+    // get a motion trail; everything farther is mark-only. Returns +inf when there are few
+    // enough agents that all of them qualify.
+    private float NearestTrailCutoffSqr(AnimalEcosystemDemoAgent[] agents, Vector3 origin, float range)
+    {
+        trailDistanceScratch.Clear();
+        float maxSqr = (range * 1.35f) * (range * 1.35f);
+        for (int i = 0; i < agents.Length; i++)
+        {
+            if (agents[i] == null)
+                continue;
+            float sqr = ((agents[i].transform.position + Vector3.up * 1.05f) - origin).sqrMagnitude;
+            if (sqr <= maxSqr)
+                trailDistanceScratch.Add(sqr);
+        }
+
+        if (trailDistanceScratch.Count <= TrailAgentLimit)
+            return float.PositiveInfinity;
+
+        trailDistanceScratch.Sort();
+        return trailDistanceScratch[TrailAgentLimit - 1];
     }
 
     private void CaptureSourceEvidence(Vector3 origin, Vector3 forward, float range)
@@ -748,9 +791,10 @@ public class ResonancePointCloudView : MonoBehaviour
         }
 
         GUI.color = new Color(0.58f, 0.86f, 0.9f, 0.58f);
+        string trailTag = ShowMotionTrails ? $"trails ON ({evidenceTrails.Count}) · [T] off" : "trails off · [T] on";
         string label = traceMode
-            ? $"trace-fusion memory  context:{contextDrawn}  bio/source evidence:{evidenceDrawn + evidenceMarks.Count}  motion trails:{evidenceTrails.Count}"
-            : $"echo-thermal reconstruction  context returns:{drawn}  evidence:{evidenceMarks.Count}  motion trails:{evidenceTrails.Count}";
+            ? $"trace-fusion memory  context:{contextDrawn}  bio/source evidence:{evidenceDrawn + evidenceMarks.Count}  {trailTag}"
+            : $"echo-thermal reconstruction  context returns:{drawn}  evidence:{evidenceMarks.Count}  {trailTag}";
         GUI.Label(new Rect(18f, Screen.height - 44f, 820f, 24f), label);
     }
 
@@ -766,15 +810,48 @@ public class ResonancePointCloudView : MonoBehaviour
 
         float progress = Mathf.Clamp01(age / 1.45f);
         float radius = Mathf.Lerp(0.8f, lastPulseRange, progress);
-        float alpha = Mathf.Sin(progress * Mathf.PI) * 0.22f * overlayAlpha;
-        if (alpha <= 0.005f)
+        Vector3 lift = Vector3.up * 0.2f;
+        Vector3 o = lastPulseOrigin + lift;
+
+        // Faint expanding ring = the omnidirectional "sensitivity footprint".
+        float ringA = Mathf.Sin(progress * Mathf.PI) * 0.22f * overlayAlpha;
+        if (ringA > 0.005f)
+            DrawWorldCircle(camera, o, radius, new Color(0.18f, 0.92f, 1f, ringA), 2.0f);
+
+        // Bright directional aim cone — THIS is the explicit "where am I scanning" cue. Its
+        // alpha is independent of the faint overlay so it actually reads. Width tracks the
+        // mode's focus: narrow in Assay, wide in Pulse, very wide (tomographic) in Depth.
+        float coneA = Mathf.Sin(progress * Mathf.PI) * 0.9f;
+        if (coneA <= 0.01f)
             return;
 
-        Color ring = new(0.18f, 0.92f, 1f, alpha);
-        DrawWorldCircle(camera, lastPulseOrigin + Vector3.up * 0.18f, radius, ring, 2.0f);
+        float half = currentMode == ResonanceScanMode.Assay ? 12f
+                   : currentMode == ResonanceScanMode.Depth ? 78f : 36f;
+        float len = Mathf.Lerp(2.5f, lastPulseRange, progress);
+        Vector3 fwd = lastPulseForward;
+        Vector3 leftDir  = Quaternion.AngleAxis(-half, Vector3.up) * fwd;
+        Vector3 rightDir = Quaternion.AngleAxis( half, Vector3.up) * fwd;
 
-        Vector3 end = lastPulseOrigin + lastPulseForward * Mathf.Min(radius, lastPulseRange);
-        DrawWorldLine(camera, lastPulseOrigin + Vector3.up * 0.18f, end + Vector3.up * 0.18f, new Color(0.12f, 0.75f, 0.95f, alpha * 0.42f), 1.0f);
+        Color edge = new Color(0.30f, 0.95f, 1f, coneA);
+        DrawWorldLine(camera, o, o + leftDir  * len, edge, 2.6f);
+        DrawWorldLine(camera, o, o + rightDir * len, edge, 2.6f);
+
+        // Arc cap closing the cone at the current range.
+        const int arcSeg = 14;
+        Vector3 prev = o + leftDir * len;
+        for (int i = 1; i <= arcSeg; i++)
+        {
+            float u = i / (float)arcSeg;
+            Vector3 d = Quaternion.AngleAxis(Mathf.Lerp(-half, half, u), Vector3.up) * fwd;
+            Vector3 cur = o + d * len;
+            DrawWorldLine(camera, prev, cur, new Color(0.30f, 0.95f, 1f, coneA * 0.7f), 1.8f);
+            prev = cur;
+        }
+
+        // A single bright sweep line crossing the cone once, like a focused radar sweep.
+        float sweepU = Mathf.Clamp01(age / 0.9f);
+        Vector3 sweepDir = Quaternion.AngleAxis(Mathf.Lerp(-half, half, sweepU), Vector3.up) * fwd;
+        DrawWorldLine(camera, o, o + sweepDir * len, new Color(0.7f, 1f, 1f, coneA), 3.2f);
     }
 
     private void DrawEvidenceTrails()
@@ -796,27 +873,15 @@ public class ResonancePointCloudView : MonoBehaviour
             Vector3 lift = Vector3.up * 0.18f;
             Color color = trail.Color;
 
-            // Wide soft shadow
-            DrawWorldLine(camera, trail.Start + lift, trail.End + lift,
-                new Color(0f, 0f, 0f, 0.16f * alpha), trail.Width + 10f);
-
-            // Wide translucent glow
+            // Two passes only — a soft glow and a bright core. (The old wide shadow + 3.6×
+            // glow passes were what made the trails read as fuzzy spaghetti.)
             Color glow = color;
-            glow.a = Mathf.Clamp01(0.16f * alpha);
-            DrawWorldLine(camera, trail.Start + lift, trail.End + lift, glow, trail.Width * 3.6f);
+            glow.a = Mathf.Clamp01(0.22f * alpha);
+            DrawWorldLine(camera, trail.Start + lift, trail.End + lift, glow, trail.Width * 1.6f);
 
-            // Mid glow
-            Color mid = color;
-            mid.a = Mathf.Clamp01(0.36f * alpha);
-            DrawWorldLine(camera, trail.Start + lift, trail.End + lift, mid, trail.Width * 1.55f);
-
-            // Bright core
             Color core = color;
-            core.a = Mathf.Clamp01((0.70f + trail.Intensity * 0.30f) * alpha);
-            DrawWorldLine(camera, trail.Start + lift, trail.End + lift, core, trail.Width * 0.60f);
-
-            // Bead at start of each segment
-            DrawWorldBead(camera, trail.Start + lift, color, trail.Width * 0.9f, alpha * 0.65f);
+            core.a = Mathf.Clamp01((0.72f + trail.Intensity * 0.28f) * alpha);
+            DrawWorldLine(camera, trail.Start + lift, trail.End + lift, core, trail.Width * 0.55f);
 
             // Arrow and terminal bead only at the head of the trail
             if (trail.IsTerminal)

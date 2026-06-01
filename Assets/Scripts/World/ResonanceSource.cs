@@ -19,15 +19,25 @@ public class ResonanceSource : NetworkBehaviour
     private Coroutine flashRoutine;
     private readonly SyncVar<bool> _revealed = new();
     private readonly SyncVar<bool> _recovered = new();
+    // Local mirrors used when this source is NOT a spawned network object (e.g. the runtime
+    // demo sources created by ResonanceDemoField). Reading a SyncVar's .Value before the
+    // owning NetworkBehaviour is network-initialized throws inside FishNet's SyncBase, which
+    // was flooding the console with NullReferenceExceptions every frame the probe was up.
+    private bool _revealedLocal;
+    private bool _recoveredLocal;
     private int coherentScanCount;
+
+    // True only when this object is a live, spawned network object. When false we use the
+    // local mirrors above instead of touching the SyncVars.
+    private bool NetReady => NetworkObject != null && IsSpawned;
 
     public ResonanceMaterialKind MaterialKind => materialKind;
     public ResonanceMaterialProfile Profile => ResonanceMaterialProfile.Get(materialKind);
     public float ResponseStrength => Mathf.Max(0.05f, responseStrength);
     public string DisplayName => string.IsNullOrWhiteSpace(displayNameOverride) ? Profile.DisplayName : displayNameOverride;
     public bool Recoverable => recoverable;
-    public bool Recovered => _recovered.Value;
-    public bool Revealed => !startHidden || _revealed.Value;
+    public bool Recovered => NetReady ? _recovered.Value : _recoveredLocal;
+    public bool Revealed => !startHidden || (NetReady ? _revealed.Value : _revealedLocal);
     public int CoherentScanCount => coherentScanCount;
     public int ScansRequiredToRecover => Mathf.Max(1, scansRequiredToRecover);
 
@@ -98,12 +108,12 @@ public class ResonanceSource : NetworkBehaviour
 
     public void NotifyScanned(ResonanceScanResult result, ResonanceScanMode mode = ResonanceScanMode.Pulse)
     {
-        if (_recovered.Value)
+        if (Recovered)
             return;
 
-        bool isAuthority = NetworkObject == null || !IsSpawned || IsServerInitialized;
+        bool isAuthority = !NetReady || IsServerInitialized;
         if (isAuthority && startHidden && revealPermanentlyOnScan && (mode == ResonanceScanMode.Depth || (result != null && result.Confidence >= 0.82f)))
-            _revealed.Value = true;
+            SetRevealed();
 
         bool coherentAssay = mode == ResonanceScanMode.Assay && result != null && result.Confidence >= 0.62f;
         bool coherentDepthReveal = startHidden && mode == ResonanceScanMode.Depth && result != null && result.Confidence >= 0.62f;
@@ -119,7 +129,7 @@ public class ResonanceSource : NetworkBehaviour
 
     public bool CanRecover()
     {
-        return recoverable && !_recovered.Value && Revealed && coherentScanCount >= ScansRequiredToRecover;
+        return recoverable && !Recovered && Revealed && coherentScanCount >= ScansRequiredToRecover;
     }
 
     public bool TryRecover()
@@ -127,20 +137,34 @@ public class ResonanceSource : NetworkBehaviour
         if (!CanRecover())
             return false;
 
-        bool isAuthority = NetworkObject == null || !IsSpawned || IsServerInitialized;
+        bool isAuthority = !NetReady || IsServerInitialized;
         if (!isAuthority)
             return false;
 
-        _recovered.Value = true;
+        SetRecovered();
         ResonanceSurveyInventory.Recover(materialKind);
-        // Notify the survey quest so this counts as quest progress.
-        ResonanceSurveyQuest.Instance?.OnSampleRecovered();
         return true;
+    }
+
+    // Sets the revealed/recovered state via the SyncVar when networked, or the local mirror
+    // (and applies the matching visual) when this is a non-networked runtime source.
+    private void SetRevealed()
+    {
+        if (NetReady) { _revealed.Value = true; return; }
+        _revealedLocal = true;
+        if (startHidden) SetRenderersVisible(true);
+    }
+
+    private void SetRecovered()
+    {
+        if (NetReady) { _recovered.Value = true; return; }
+        _recoveredLocal = true;
+        ApplyRecoveredVisuals();
     }
 
     public string InteractionHint()
     {
-        if (!recoverable || _recovered.Value)
+        if (!recoverable || Recovered)
             return string.Empty;
 
         if (!Revealed)
@@ -187,7 +211,7 @@ public class ResonanceSource : NetworkBehaviour
                 renderer.SetPropertyBlock(null);
         }
 
-        if (startHidden && !_revealed.Value)
+        if (startHidden && !Revealed)
             SetRenderersVisible(false);
 
         flashRoutine = null;

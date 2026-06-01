@@ -67,17 +67,9 @@ public sealed class AnimalEcosystemDemoSpawner : MonoBehaviour
             SpawnDemoAnimals();
         }
 
-        if (keyboard != null)
-        {
-            if (keyboard.digit1Key.wasPressedThisFrame)
-                SetScenario(AnimalEcosystemScenario.Stable);
-            else if (keyboard.digit2Key.wasPressedThisFrame)
-                SetScenario(AnimalEcosystemScenario.Threat);
-            else if (keyboard.digit3Key.wasPressedThisFrame)
-                SetScenario(AnimalEcosystemScenario.Shelter);
-            else if (keyboard.digit4Key.wasPressedThisFrame)
-                SetScenario(AnimalEcosystemScenario.Recovery);
-        }
+        // Scenario hotkeys (1-4) were removed — they collided with the hotbar slots.
+        // The ecology defaults to the Threat scenario (set in CurrentScenario) which is
+        // what the demo wants. SetScenario() remains available for programmatic use.
     }
 
     public static AnimalEcosystemDemoSpawner EnsureRuntimeSpawner()

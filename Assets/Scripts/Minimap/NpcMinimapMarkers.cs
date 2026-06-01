@@ -28,10 +28,18 @@ public class NpcMinimapMarkers : MonoBehaviour
             RegisterAll();
     }
 
+    /// Called by the Field Survey quest when it resolves — reveals the islanders.
+    public void ForceRefresh() => RegisterAll();
+
     private void RegisterAll()
     {
         var system = MinimapWaypointSystem.Instance;
         if (system == null) return;
+
+        // NPCs stay hidden on the map until the player completes the Field Survey
+        // (the survey is what "discovers" their positions). They remain present and
+        // interactable in the world the whole time — only the map indicator is gated.
+        if (!ResonanceSurveyQuest.NpcsRevealed) return;
 
         for (int i = 0; i < Npc.All.Count; i++)
         {

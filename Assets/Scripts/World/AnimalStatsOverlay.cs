@@ -59,8 +59,10 @@ public sealed class AnimalStatsOverlay : MonoBehaviour
         GUI.color = new Color(0.78f, 1f, 0.85f);
         GUI.Label(new Rect(16f, 12f, headerW - 16f, 22f), $"ANIMAL STATS  ({agents.Length} agents)");
         GUI.color = new Color(0.85f, 0.92f, 1f, 0.82f);
-        GUI.Label(new Rect(16f, 32f, headerW - 16f, 20f),
-                  $"Scenario: {AnimalEcosystemDemoSpawner.CurrentScenario}");
+        if (agents.Length == 0)
+            GUI.Label(new Rect(16f, 32f, headerW - 16f, 20f), "(AI runs on the host — server-authoritative)");
+        else
+            GUI.Label(new Rect(16f, 32f, headerW - 16f, 20f), $"Scenario: {AnimalEcosystemDemoSpawner.CurrentScenario}");
         GUI.Label(new Rect(16f, 48f, headerW - 16f, 20f), "Press F to hide");
 
         // Per-agent labels in world space
@@ -75,14 +77,15 @@ public sealed class AnimalStatsOverlay : MonoBehaviour
             if (screen.z <= 0f) continue;
 
             string label = agent.DecisionLabel;
-            string fear  = $"fear {agent.Fear:0.00}";
-            Rect rect = new Rect(screen.x - 110f, Screen.height - screen.y - 8f, 220f, 36f);
+            // Second line makes the "why" explicit: dominant fear cause + drive values.
+            string detail = $"fear {agent.Fear:0.00}  cur {agent.Curiosity:0.0}  · {agent.FearCause}";
+            Rect rect = new Rect(screen.x - 120f, Screen.height - screen.y - 8f, 240f, 36f);
             GUI.color = new Color(0f, 0f, 0f, 0.55f);
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
             GUI.color = TintForRole(agent.Role);
             GUI.Label(new Rect(rect.x + 5f, rect.y + 1f, rect.width - 10f, 18f), label);
             GUI.color = new Color(0.92f, 0.95f, 1f, 0.92f);
-            GUI.Label(new Rect(rect.x + 5f, rect.y + 18f, rect.width - 10f, 18f), fear);
+            GUI.Label(new Rect(rect.x + 5f, rect.y + 18f, rect.width - 10f, 18f), detail);
         }
     }
 

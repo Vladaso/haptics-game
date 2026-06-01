@@ -83,23 +83,23 @@ public class ResonanceProbeController : MonoBehaviour
         if (!probeRaised)
             return;
 
-        if (keyboard.tabKey.wasPressedThisFrame || keyboard.rKey.wasPressedThisFrame)
+        // Scan-mode cycling is R only. (Removed TAB — that's the quest log — and the
+        // 1/2/3 number keys, which collide with the hotbar slots.)
+        if (keyboard.rKey.wasPressedThisFrame)
             CycleMode();
 
-        if (keyboard.digit1Key.wasPressedThisFrame)
-            SetMode(ResonanceScanMode.Pulse);
-        if (keyboard.digit2Key.wasPressedThisFrame)
-            SetMode(ResonanceScanMode.Assay);
-        if (keyboard.digit3Key.wasPressedThisFrame)
-            SetMode(ResonanceScanMode.Depth);
+        // T toggles the opt-in animal motion-trail overlay (off by default — it gets fuzzy
+        // with many agents on screen). Only meaningful while the echo view is up.
+        if (keyboard.tKey.wasPressedThisFrame)
+            ResonancePointCloudView.ToggleMotionTrails();
 
         if (keyboard.eKey.wasPressedThisFrame)
             TryInteract();
 
         UpdateInteractionHint();
 
-        bool scanRequested = mouse.leftButton.wasPressedThisFrame
-            || keyboard.fKey.wasPressedThisFrame;
+        // Scan is left-mouse only. (Removed F — that toggles the animal-stats overlay.)
+        bool scanRequested = mouse.leftButton.wasPressedThisFrame;
 
         if (scanRequested)
         {
@@ -168,9 +168,17 @@ public class ResonanceProbeController : MonoBehaviour
         ResonanceHapticBridge.EmitSignals(semantic, result.HapticSignals, result.HasHit ? 70 : 35);
         ResonanceFieldStation.NotifyShot(origin, result);
 
+        // Drive the Field Survey calibration quest.
+        ResonanceSurveyQuest.Instance?.NotifyScan(scanMode, result);
+
         Color pulseColor = result.Profile != null ? result.Profile.SignalColor : new Color(0.86f, 0.8f, 0.62f);
-        CreatePulse(origin, pulseColor, 1.9f);
+        // Slightly larger radius for the directional fire so the aim cone reads clearly.
+        CreatePulse(origin, pulseColor, 3.4f, forward, focus);
         ResonanceScanNetBridge.SendScanPulse(origin, pulseColor, 1.9f);
+        // Sound-propagation visualisation: a tight, short-lived ring at scan origin.
+        // Kept small + fast so it reads as a localized probe ping, not a world-spanning wave.
+        SoundPropagationRing.Emit(origin, SoundPropagationRing.ScannerColor,
+                                   radius: 5.5f, lifetime: 0.7f, width: 0.045f);
     }
 
     private Vector3 GetGroundPulseOrigin()
@@ -387,6 +395,14 @@ public class ResonanceProbeController : MonoBehaviour
         GameObject pulseGo = new GameObject("Resonance Pulse");
         ResonancePulseVisual pulse = pulseGo.AddComponent<ResonancePulseVisual>();
         pulse.Play(origin, radius, color, 1.55f);
+    }
+
+    // Directional variant — draws the aim cone in the scan direction so the focus is explicit.
+    private void CreatePulse(Vector3 origin, Color color, float radius, Vector3 forward, float focusAngle)
+    {
+        GameObject pulseGo = new GameObject("Resonance Pulse");
+        ResonancePulseVisual pulse = pulseGo.AddComponent<ResonancePulseVisual>();
+        pulse.Play(origin, radius, color, 1.55f, forward, focusAngle);
     }
 
     private Transform ViewTransform()

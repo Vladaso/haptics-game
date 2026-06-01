@@ -20,8 +20,11 @@ public sealed class HapticTelemetryHud : MonoBehaviour
     private const float FooterHeight = 16f;
     private const float IdleAfterSeconds = 0.4f;
 
+    // F2 shows/hides this telemetry HUD. The physical-channel collapse used to share
+    // F3 with the Haptic Demo Console (HapticDemoConsole) — pressing F3 toggled both.
+    // They're now decoupled: F3 = demo console, F5 = collapse the physical rows here.
     [SerializeField] private Key toggleVisibilityKey = Key.F2;
-    [SerializeField] private Key togglePhysicalKey = Key.F3;
+    [SerializeField] private Key togglePhysicalKey = Key.F5;
 
     private HapticDriver driver;
     private bool hudVisible = true;

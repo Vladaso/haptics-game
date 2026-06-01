@@ -29,6 +29,32 @@ public class ResonancePulseVisual : MonoBehaviour
     private float elapsed;
     private float spinOffset;
 
+    // ── Directional aim wedge (set via the directional Play overload) ──
+    // When the probe fires, the scan is a focused cone in the aim direction. The default
+    // pulse is radially symmetric, which hides that. These elements draw the cone explicitly:
+    // two bright edge lines, a range-cap arc, and a sweep line that crosses the cone once.
+    private bool directional;
+    private Vector3 fanForward = Vector3.forward;
+    private float focusHalfAngleDeg = 180f;
+    private float wedgeLength = 4f;
+    private LineRenderer[] coneEdges;
+    private LineRenderer coneArc;
+    private LineRenderer sweepLine;
+    private const int ConeArcSegments = 24;
+
+    /// Directional variant — draws an explicit aim wedge (cone) in <paramref name="forward"/>
+    /// spanning <paramref name="focusAngleDeg"/>, so the surveyor can see exactly where (and
+    /// how wide) the scan is focused. Used by the local probe; remote replays stay radial.
+    public void Play(Vector3 pulseOrigin, float radius, Color signalColor, float lifetime, Vector3 forward, float focusAngleDeg)
+    {
+        Vector3 flat = Vector3.ProjectOnPlane(forward, Vector3.up);
+        fanForward = flat.sqrMagnitude > 0.0001f ? flat.normalized : Vector3.forward;
+        focusHalfAngleDeg = Mathf.Clamp(focusAngleDeg, 12f, 350f) * 0.5f;
+        wedgeLength = Mathf.Clamp(radius, 2f, 8f);
+        directional = focusHalfAngleDeg < 175f; // a near-360° focus is effectively omni
+        Play(pulseOrigin, radius, signalColor, lifetime);
+    }
+
     public void Play(Vector3 pulseOrigin, float radius, Color signalColor, float lifetime)
     {
         origin = pulseOrigin + Vector3.up * 0.08f;
@@ -77,6 +103,22 @@ public class ResonancePulseVisual : MonoBehaviour
         }
 
         CreateImpactMeshes();
+
+        if (directional)
+        {
+            coneEdges = new LineRenderer[2];
+            coneEdges[0] = CreateLine("Aim Cone Edge L", false, 0.055f);
+            coneEdges[0].positionCount = 2;
+            coneEdges[1] = CreateLine("Aim Cone Edge R", false, 0.055f);
+            coneEdges[1].positionCount = 2;
+
+            coneArc = CreateLine("Aim Cone Range Arc", false, 0.04f);
+            coneArc.positionCount = ConeArcSegments + 1;
+
+            sweepLine = CreateLine("Aim Cone Sweep", false, 0.07f);
+            sweepLine.positionCount = 2;
+        }
+
         UpdateVisuals(0.01f);
     }
 
@@ -122,7 +164,9 @@ public class ResonancePulseVisual : MonoBehaviour
             float phase = i / (float)rings.Length * 0.35f;
             float ringT = Mathf.Clamp01((t - phase) / Mathf.Max(0.01f, 1f - phase));
             float ringRadius = Mathf.SmoothStep(0.18f, maxRadius * (1f + i * 0.12f), Mathf.Clamp01(ringT * 1.3f));
-            float ringAlpha = Mathf.Clamp01(1f - ringT * 1.5f) * (i == 0 ? 0.85f : 0.45f);
+            // In directional mode the rings are demoted to a faint "sensitivity footprint" so
+            // the bright aim wedge reads as the focus.
+            float ringAlpha = Mathf.Clamp01(1f - ringT * 1.5f) * (i == 0 ? 0.85f : 0.45f) * (directional ? 0.5f : 1f);
             UpdateRing(rings[i], ringRadius, ringAlpha);
         }
 
@@ -137,7 +181,19 @@ public class ResonancePulseVisual : MonoBehaviour
         float dustAlpha = Mathf.Clamp01(1f - t * 1.5f) * 0.5f;
         for (int i = 0; i < dustSpokes.Length; i++)
         {
-            float angle = (i / (float)dustSpokes.Length) * Mathf.PI * 2f + 0.18f + spinOffset * 0.3f;
+            float angle;
+            if (directional)
+            {
+                // Fan the spokes within the focus cone instead of a full circle.
+                float a0 = Mathf.Atan2(fanForward.z, fanForward.x);
+                float halfRad = focusHalfAngleDeg * Mathf.Deg2Rad;
+                float u = dustSpokes.Length <= 1 ? 0.5f : i / (dustSpokes.Length - 1f);
+                angle = a0 + Mathf.Lerp(-halfRad, halfRad, u);
+            }
+            else
+            {
+                angle = (i / (float)dustSpokes.Length) * Mathf.PI * 2f + 0.18f + spinOffset * 0.3f;
+            }
             Vector3 direction = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
             dustSpokes[i].SetPosition(0, origin + direction * 0.12f);
             dustSpokes[i].SetPosition(1, origin + direction * dustLength);
@@ -205,6 +261,53 @@ public class ResonancePulseVisual : MonoBehaviour
         float meshPulse = Mathf.Clamp01(1f - t * 1.35f);
         ApplyMeshColor(impactDiscRenderer, meshPulse * 0.9f);
         ApplyMeshColor(impactSlugRenderer, meshPulse * 1.4f);
+
+        if (directional)
+            UpdateDirectional(t);
+    }
+
+    private void UpdateDirectional(float t)
+    {
+        Vector3 lift = Vector3.up * 0.06f;
+        float grow = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t * 1.6f));
+        float len = Mathf.Lerp(0.4f, wedgeLength, grow);
+        float fade = Mathf.Clamp01(1f - t * 1.2f);
+
+        Vector3 leftDir  = Quaternion.AngleAxis(-focusHalfAngleDeg, Vector3.up) * fanForward;
+        Vector3 rightDir = Quaternion.AngleAxis( focusHalfAngleDeg, Vector3.up) * fanForward;
+
+        // Bright boundary edges of the cone.
+        if (coneEdges != null)
+        {
+            coneEdges[0].SetPosition(0, origin + lift);
+            coneEdges[0].SetPosition(1, origin + leftDir * len + lift);
+            ApplyColor(coneEdges[0], fade * 0.9f);
+            coneEdges[1].SetPosition(0, origin + lift);
+            coneEdges[1].SetPosition(1, origin + rightDir * len + lift);
+            ApplyColor(coneEdges[1], fade * 0.9f);
+        }
+
+        // Range-cap arc spanning the cone at the current wedge length.
+        if (coneArc != null)
+        {
+            for (int i = 0; i <= ConeArcSegments; i++)
+            {
+                float u = i / (float)ConeArcSegments;
+                Vector3 dir = Quaternion.AngleAxis(Mathf.Lerp(-focusHalfAngleDeg, focusHalfAngleDeg, u), Vector3.up) * fanForward;
+                coneArc.SetPosition(i, origin + dir * len + lift);
+            }
+            ApplyColor(coneArc, fade * 0.7f);
+        }
+
+        // A single sweep line that crosses the cone once, like a focused radar sweep.
+        if (sweepLine != null)
+        {
+            float sweepU = Mathf.Clamp01(t * 1.25f);
+            Vector3 dir = Quaternion.AngleAxis(Mathf.Lerp(-focusHalfAngleDeg, focusHalfAngleDeg, sweepU), Vector3.up) * fanForward;
+            sweepLine.SetPosition(0, origin + lift);
+            sweepLine.SetPosition(1, origin + dir * len + lift);
+            ApplyColor(sweepLine, Mathf.Clamp01(fade * 1.1f));
+        }
     }
 
     private void UpdateRing(LineRenderer line, float radius, float alpha)

@@ -169,6 +169,13 @@ public class Outline : MonoBehaviour {
         continue;
       }
 
+      // Skip meshes that don't allow CPU reads (Read/Write disabled in import settings).
+      // Reading their vertices/normals throws; the object still renders, just without the
+      // smooth-normal outline bake. (Fixes the "Not allowed to access vertices" spam.)
+      if (meshFilter.sharedMesh == null || !meshFilter.sharedMesh.isReadable) {
+        continue;
+      }
+
       // Serialize smooth normals
       var smoothNormals = SmoothNormals(meshFilter.sharedMesh);
 
@@ -184,6 +191,11 @@ public class Outline : MonoBehaviour {
 
       // Skip if smooth normals have already been adopted
       if (!registeredMeshes.Add(meshFilter.sharedMesh)) {
+        continue;
+      }
+
+      // Skip non-readable meshes (Read/Write disabled) — SetUVs/SmoothNormals would throw.
+      if (meshFilter.sharedMesh == null || !meshFilter.sharedMesh.isReadable) {
         continue;
       }
 
@@ -207,6 +219,11 @@ public class Outline : MonoBehaviour {
 
       // Skip if UV3 has already been reset
       if (!registeredMeshes.Add(skinnedMeshRenderer.sharedMesh)) {
+        continue;
+      }
+
+      // Skip non-readable meshes (writing uv4 would throw).
+      if (skinnedMeshRenderer.sharedMesh == null || !skinnedMeshRenderer.sharedMesh.isReadable) {
         continue;
       }
 
