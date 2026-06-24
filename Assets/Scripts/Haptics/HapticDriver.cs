@@ -12,8 +12,9 @@ public class HapticDriver : MonoBehaviour
     // Hard ceiling enforced inside SetChannel/SetChannelGain to protect the Hamso actuators.
     // Every write path — adapter, direct writer, test signal — passes through this clamp
     // before reaching ASIO, so no caller can burn out a coil regardless of what they request.
-    // Halved from 0.30 to 0.15 because 0.30 was pushing the actuators to their limit.
-    public const float HardwareMaxGain = 0.15f;
+    // Set to 0.25: the 0.15 rework cap roughly halved the felt intensity, so it was raised
+    // back toward the original 0.30 strength while staying a little under it for headroom.
+    public const float HardwareMaxGain = 0.25f;
 
     [Header("Device")]
     [SerializeField] private string asioDriverName = "Hamso Multi Haptic Engine";
@@ -32,7 +33,7 @@ public class HapticDriver : MonoBehaviour
     [Tooltip("Frequency in Hz. Typical haptic feel range: 30–300 Hz.")]
     [SerializeField, Range(20f, 500f)] private float frequencyHz = 100f;
 
-    [Tooltip("Output gain. Hard-capped at HardwareMaxGain (0.15) in SetChannel to protect the actuators.")]
+    [Tooltip("Output gain. Hard-capped at HardwareMaxGain (0.25) in SetChannel to protect the actuators.")]
     [SerializeField, Range(0f, HardwareMaxGain)] private float gain = 0.025f;
 
     [SerializeField] private SignalGeneratorType waveform = SignalGeneratorType.Sin;
@@ -42,8 +43,8 @@ public class HapticDriver : MonoBehaviour
     [SerializeField] private bool adapterWriteTorsoWhenFree = true;
     [SerializeField, Range(0.02f, 0.35f)] private float adapterTorsoGuardSeconds = 0.10f;
     [SerializeField, Range(0.05f, 1f)] private float adapterGainScale = 0.75f;
-    [Tooltip("Adapter's own gain ceiling. Still hard-capped at HardwareMaxGain (0.15) by SetChannel regardless.")]
-    [SerializeField, Range(0.05f, HardwareMaxGain)] private float adapterMaxPhysicalGain = 0.14f;
+    [Tooltip("Adapter's own gain ceiling. Still hard-capped at HardwareMaxGain (0.25) by SetChannel regardless.")]
+    [SerializeField, Range(0.05f, HardwareMaxGain)] private float adapterMaxPhysicalGain = 0.25f;
     [SerializeField] private bool adapterWarnOnTestSignal = true;
 
     private AsioOut _asio;
